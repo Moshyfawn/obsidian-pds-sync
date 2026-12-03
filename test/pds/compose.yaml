@@ -1,0 +1,50 @@
+name: pds-sync-test
+services:
+  plc-db:
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    environment:
+      POSTGRES_PASSWORD: test-only
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      retries: 30
+  plc:
+    image: ghcr.io/bluesky-social/did-method-plc:plc-f2ab7516bac5bc0f3f86842fa94e996bd1b3815b@sha256:c78a4e972c356610851078757f1ebe4f359634c24909209d740c1dbe74395b83
+    platform: linux/amd64
+    environment:
+      DB_CREDS_JSON: '{"host":"plc-db","password":"test-only"}'
+      DB_MIGRATE_CREDS_JSON: '{"host":"plc-db","password":"test-only"}'
+      PORT: "3000"
+      DD_TRACE_ENABLED: "false"
+    depends_on:
+      plc-db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/_health"]
+      interval: 2s
+      retries: 60
+    ports: ["127.0.0.1:${PLC_PORT:-2582}:3000"]
+  pds:
+    image: ghcr.io/bluesky-social/pds:0.4.600@sha256:56a265473c54e76aa69902f73a6ec6eb44d90b49a40526a725bcf69ec3e22f93
+    env_file: pds.env
+    environment:
+      PDS_HOSTNAME: localhost
+      PDS_PORT: ${PDS_PORT:-2583}
+      PDS_DEV_MODE: "true"
+      PDS_DATA_DIRECTORY: /pds
+      PDS_BLOBSTORE_DISK_LOCATION: /pds/blobs
+      PDS_DID_PLC_URL: http://plc:3000
+      PDS_INVITE_REQUIRED: "false"
+      PDS_CRAWLERS: ""
+      PDS_RATE_LIMITS_ENABLED: "false"
+      PDS_DISABLE_SSRF_PROTECTION: "true"
+      LOG_ENABLED: "true"
+      LOG_LEVEL: info
+    depends_on:
+      plc: { condition: service_healthy }
+    tmpfs: [/pds]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:$$PDS_PORT/xrpc/_health"]
+      interval: 2s
+      retries: 60
+    ports: ["127.0.0.1:${PDS_PORT:-2583}:${PDS_PORT:-2583}"]

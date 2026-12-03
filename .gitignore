@@ -1,18 +1,15 @@
-# build output
 main.js
 *.js.map
 src/lexicons/
 
-# deps
 node_modules/
 
-# editor / os
 .DS_Store
 .idea/
 .vscode/
 
-# local secrets
 data.json
 
-# dev notes
 *.local.md
+
+test/pds/pds.env
