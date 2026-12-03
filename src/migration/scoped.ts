@@ -15,7 +15,7 @@ export function scopedVault(all: Vault, covers: (path: string, data: Uint8Array)
 		exists: (path) => all.exists(path),
 		read: (path) => all.read(path),
 		write: (path, data) => all.write(path, data),
-		trash: (path) => all.trash(path),
+		trashFile: (path) => all.trashFile(path),
 		rename: (from, to) => all.rename(from, to),
 		watch: (listener) => all.watch(listener),
 	};

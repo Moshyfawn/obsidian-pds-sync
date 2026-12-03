@@ -34,7 +34,7 @@ export abstract class StepModal extends Modal {
 			else this.close();
 		});
 		const button = row.createEl("button", { text: label, cls: "mod-cta" });
-		button.addEventListener("click", async () => {
+		const advance = async () => {
 			if (this.busy) return;
 			this.busy = true;
 			button.disabled = true;
@@ -48,7 +48,8 @@ export abstract class StepModal extends Modal {
 			} finally {
 				this.busy = false;
 			}
-		});
+		};
+		button.addEventListener("click", () => void advance());
 		return button;
 	}
 

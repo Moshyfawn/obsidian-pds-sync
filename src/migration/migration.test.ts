@@ -108,7 +108,7 @@ function inSpace(files: MemoryVault, scope: Scope): Vault {
 		exists: (path) => files.exists(path),
 		read: (path) => files.read(path),
 		write: (path, data) => files.write(path, data),
-		trash: (path) => files.trash(path),
+		trashFile: (path) => files.trashFile(path),
 		rename: (from, to) => files.rename(from, to),
 		watch: (listener) => files.watch(listener),
 	};
@@ -341,8 +341,8 @@ test("late 1.1.x edits reach the space, and legacy records are deleted only once
 		expect(space["Blog/post (conflict 1.1.x 2026-12-04).md"]).not.toContain("atproto_publish");
 		expect(space["Blog/post.md"]).toContain("Public text %%private aside%%.");
 
-		await files.trash("Notes/new on phone.md");
-		await files.trash("Notes/both (conflict Desktop 2026-12-03).md");
+		await files.trashFile("Notes/new on phone.md");
+		await files.trashFile("Notes/both (conflict Desktop 2026-12-03).md");
 		phone("3lgone", "c-gone-2", "Notes/gone.md", "Restored, then edited on the phone.\n");
 		let late = true;
 		legacy.beforeDelete = async (note) => {
@@ -359,7 +359,7 @@ test("late 1.1.x edits reach the space, and legacy records are deleted only once
 
 		const lateCopy = "Notes/phone (conflict 1.1.x 2026-12-04) 2.md";
 		const syncWithoutLateCopy = async () => {
-			if (await files.exists(lateCopy)) await files.trash(lateCopy);
+			if (await files.exists(lateCopy)) await files.trashFile(lateCopy);
 			await sync();
 		};
 		const second = await survive(() => finishMigration({ ...ports, sync: syncWithoutLateCopy }, options(17)));

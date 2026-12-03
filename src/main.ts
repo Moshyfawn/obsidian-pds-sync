@@ -144,8 +144,9 @@ export default class PdsSyncPlugin extends Plugin {
 					if (change.type === "delete" || change.type === "rename") this.refreshConflictsSoon();
 				}),
 			);
-			this.registerDomEvent(document, "visibilitychange", () => {
-				if (document.visibilityState === "visible") this.autoSync.trigger("resume");
+			const doc = window.document;
+			this.registerDomEvent(doc, "visibilitychange", () => {
+				if (doc.visibilityState === "visible") this.autoSync.trigger("resume");
 			});
 			this.registerDomEvent(window, "online", () => this.autoSync.trigger("resume"));
 			this.autoSync.start();
@@ -173,7 +174,7 @@ export default class PdsSyncPlugin extends Plugin {
 		this.refreshConflictsSoon.cancel();
 		this.reconnectNotice?.hide();
 		this.publishing?.dispose();
-		this.sync?.engine.dispose();
+		void this.sync?.engine.dispose();
 		this.sync?.index.close();
 		this.sync = null;
 	}
@@ -236,7 +237,7 @@ export default class PdsSyncPlugin extends Plugin {
 	private refreshEngine(force = false): void {
 		const space = this.connectedSpace;
 		if (!force && this.sync?.space === space && this.sync.codec === this.settings.vaultCodec) return;
-		this.sync?.engine.dispose();
+		void this.sync?.engine.dispose();
 		this.sync = null;
 		this.reportedTooLarge = "";
 		if (!space) return;

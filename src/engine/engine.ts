@@ -332,7 +332,7 @@ async function reconcile(run: Run, entry: IndexEntry, ops: RemoteOp[]) {
 	}
 	if (local === null || !localChanged) {
 		if (theirs) return pull(run, rkey, local, theirs);
-		if (entry.path !== null) await run.vault.trash(entry.path);
+		if (entry.path !== null) await run.vault.trashFile(entry.path);
 		run.localPaths.delete(entry.path ?? "");
 		return run.index.delete(rkey);
 	}

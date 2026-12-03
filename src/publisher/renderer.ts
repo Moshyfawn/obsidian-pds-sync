@@ -61,7 +61,7 @@ export async function replaceAsync(
 	replace: (match: string, ...groups: string[]) => Promise<string> | string,
 ): Promise<string> {
 	const matches = [...text.matchAll(pattern)];
-	const replacements = await Promise.all(matches.map((m) => replace(m[0], ...m.slice(1))));
+	const replacements = await Promise.all(matches.map(async (m) => replace(m[0], ...m.slice(1))));
 	let out = "";
 	let last = 0;
 	matches.forEach((m, i) => {

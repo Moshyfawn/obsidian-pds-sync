@@ -55,7 +55,7 @@ export class ObsidianVault implements Vault {
 		await this.app.vault.createBinary(path, bytes);
 	}
 
-	async trash(path: string): Promise<void> {
+	async trashFile(path: string): Promise<void> {
 		// Typed void before 1.15.1; since then false means the file wasn't moved.
 		const moved: unknown = await this.app.fileManager.trashFile(this.file(path));
 		if (moved === false) throw new Error(`Couldn't move ${path} to the trash`);

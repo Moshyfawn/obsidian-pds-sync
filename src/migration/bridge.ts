@@ -105,18 +105,19 @@ async function catchUp(ctx: Context, listing: LegacyListing): Promise<number> {
 		let local: string | null = await sha256Hex(text);
 		let copy: string | null = null;
 		const existing = await readText(ctx, path);
-		if (existing === text) {
-		} else if (at !== null && row?.local && (await sha256Hex(existing ?? "")) === row.local) {
-			await writeText(ctx.files, path, text);
-		} else if (at !== null) {
-			copy = await conflictCopy(ctx.files, path, text, await takenPaths(), LEGACY_DEVICE, legacyDate(ctx, note.updatedAt));
-			local = null;
-		} else {
-			path = availablePath(path, await takenPaths());
-			text = migratedText(ctx, note, path);
-			local = await sha256Hex(text);
-			(await takenPaths()).add(path);
-			await writeText(ctx.files, path, text);
+		if (existing !== text) {
+			if (at !== null && row?.local && (await sha256Hex(existing ?? "")) === row.local) {
+				await writeText(ctx.files, path, text);
+			} else if (at !== null) {
+				copy = await conflictCopy(ctx.files, path, text, await takenPaths(), LEGACY_DEVICE, legacyDate(ctx, note.updatedAt));
+				local = null;
+			} else {
+				path = availablePath(path, await takenPaths());
+				text = migratedText(ctx, note, path);
+				local = await sha256Hex(text);
+				(await takenPaths()).add(path);
+				await writeText(ctx.files, path, text);
+			}
 		}
 		await ctx.store.map({
 			...newRow(note.rkey, path, note.cid, hash),

@@ -265,7 +265,7 @@ export class PdsSyncSettingTab extends PluginSettingTab {
 				b.setButtonText(on ? "Turn off…" : "Turn on…").onClick(() =>
 					this.plugin.openEncryption(on ? "turnOff" : "turnOn"),
 				);
-				if (on) b.setWarning();
+				if (on) b.setDestructive();
 				else b.setCta();
 			});
 	}

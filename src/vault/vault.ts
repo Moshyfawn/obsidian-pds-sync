@@ -15,7 +15,7 @@ export interface Vault {
 	exists(path: string): Promise<boolean>;
 	read(path: string): Promise<Uint8Array>;
 	write(path: string, data: Uint8Array): Promise<void>;
-	trash(path: string): Promise<void>;
+	trashFile(path: string): Promise<void>;
 	rename(from: string, to: string): Promise<void>;
 	watch(listener: (change: VaultChange) => void): () => void;
 }

@@ -20,7 +20,7 @@ export const INDEX_KEYS: readonly string[] = Object.values(KEY);
 
 export function readIndex(frontmatter: Record<string, unknown> | undefined): LegacyIndex | null {
 	if (!frontmatter) return null;
-	const text = (key: string) => (typeof frontmatter[key] === "string" ? (frontmatter[key] as string) : "");
+	const text = (key: string) => (typeof frontmatter[key] === "string" ? frontmatter[key] : "");
 	const { rkey, cid, target } = { rkey: text(KEY.rkey), cid: text(KEY.cid), target: text(KEY.target) };
 	if (!rkey || !cid || !target) return null;
 	return { target, rkey, cid, uri: text(KEY.uri), hash: text(KEY.hash), syncedAt: text(KEY.syncedAt) };

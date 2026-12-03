@@ -15,7 +15,7 @@ import {
 	type Yaml,
 } from "./frontmatter";
 import { INDEX_KEYS, type LegacyIndex, readIndex } from "./legacyIndex";
-import type { LegacyNote, LegacySource } from "./legacyReader";
+import type { LegacyDocument, LegacyNote, LegacySource } from "./legacyReader";
 import { type LegacyTarget, type MappedNote, type MigrationStore, PHASES, type Phase, type Scope } from "./store";
 
 export const PRIVATE: LegacyTarget = "e2ee-pds";
@@ -187,7 +187,7 @@ async function map(ctx: Context): Promise<void> {
 	const documents =
 		publication && indexed.some((n) => n.index.target === PUBLIC)
 			? new Map((await ctx.legacy.documents(publication.uri)).map((d) => [d.rkey, d]))
-			: new Map();
+			: new Map<string, LegacyDocument>();
 	const known = new Map((await ctx.store.mapped()).map((row) => [`${row.target}/${row.rkey}`, row]));
 	for (const note of indexed) {
 		const { path, index } = note;

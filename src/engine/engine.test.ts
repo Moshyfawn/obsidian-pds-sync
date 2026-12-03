@@ -117,7 +117,7 @@ describe.each(codecs)("%s codec", (_name, codec) => {
 		await a.engine.run("manual");
 		await b.engine.run("manual");
 
-		await a.vault.trash("doomed.md");
+		await a.vault.trashFile("doomed.md");
 		await b.vault.write("other.md", text("Keep me, edited on B.\n"));
 		await b.engine.run("manual");
 		await a.engine.run("manual");

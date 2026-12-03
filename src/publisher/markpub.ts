@@ -36,7 +36,7 @@ export class MarkpubRenderer implements Renderer {
 	async render(note: RenderInput, ctx: RenderContext): Promise<Rendered> {
 		const scope: Scope = { ctx, images: new Map() };
 		const parts = await Promise.all(
-			stripPrivate(note.body).map((block) => (block.kind === "code" ? block.text : prose(block.text, scope))),
+			stripPrivate(note.body).map(async (block) => (block.kind === "code" ? block.text : prose(block.text, scope))),
 		);
 		const markdown = parts.join("").trim();
 		const facets = imageFacets(markdown, scope.images);

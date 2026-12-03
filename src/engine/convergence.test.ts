@@ -264,7 +264,7 @@ async function deleteIfPresent(device: Device, world: World, path: string) {
 	const content = (await device.files()).get(path);
 	if (content === undefined) return;
 	for (const t of tokensIn(content)) world.deliberatelyDeleted.add(t);
-	await device.vault.trash(path);
+	await device.vault.trashFile(path);
 }
 
 const staleDelete = (d: number, w: number, slot: number, edits: number) =>
@@ -334,7 +334,7 @@ function acts(count: number): [number, fc.Arbitrary<Act>][] {
 				const path = nth([...files.keys()], file);
 				if (!path) return;
 				for (const t of tokensIn(files.get(path) ?? "")) world.deliberatelyDeleted.add(t);
-				await vault.trash(path);
+				await vault.trashFile(path);
 			}),
 		)],
 		[3, fc.tuple(device, slot, slot).map(([d, file, to]) =>

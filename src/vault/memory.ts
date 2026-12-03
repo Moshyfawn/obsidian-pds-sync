@@ -43,7 +43,7 @@ export class MemoryVault implements Vault {
 		this.emit({ type, path });
 	}
 
-	async trash(path: string): Promise<void> {
+	async trashFile(path: string): Promise<void> {
 		this.file(path);
 		this.files.delete(path);
 		this.mtimes.delete(path);

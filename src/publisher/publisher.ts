@@ -307,7 +307,7 @@ function once<T>(load: () => Promise<T>): () => Promise<T> {
 }
 
 function coverLinkpath(fm: Record<string, unknown>): string | null {
-	const raw = [fm.cover, fm.image, fm.coverImage].map((v) => (Array.isArray(v) ? v[0] : v)).find((v) => text(v));
+	const raw = [fm.cover, fm.image, fm.coverImage].map((v): unknown => (Array.isArray(v) ? v[0] : v)).find((v) => text(v));
 	const value = text(raw);
 	if (!value) return null;
 	const wikilink = /^!?\[\[([^[\]\n]+)\]\]$/.exec(value);
