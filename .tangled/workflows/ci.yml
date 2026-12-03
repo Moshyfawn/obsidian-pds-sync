@@ -13,6 +13,8 @@ workflows:
         command: bun ci
       - name: typecheck
         command: bun run typecheck
+      - name: lint
+        command: bun run lint
       - name: test
         command: bun run test
       - name: build
