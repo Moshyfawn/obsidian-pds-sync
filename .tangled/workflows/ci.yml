@@ -1,0 +1,39 @@
+workflows:
+  check:
+    when:
+      - event: [push, manual]
+        branch: [main]
+      - event: [pull_request]
+        branch: [main]
+    engine: nixery
+    dependencies:
+      nixpkgs/nixpkgs-unstable: [bun]
+    steps:
+      - name: install
+        command: bun ci
+      - name: typecheck
+        command: bun run typecheck
+      - name: test
+        command: bun run test
+      - name: build
+        command: bun run build
+  contract:
+    when:
+      - event: [manual]
+      - event: [schedule]
+        schedule:
+          - cron: "H 3 * * 1"
+    engine: microvm
+    image: nixos
+    dependencies: [unstable#bun, openssl, docker-compose]
+    virtualisation:
+      docker: true
+    environment:
+      PDS_URL: http://localhost:2583
+    steps:
+      - name: install
+        command: bun ci
+      - name: stack
+        command: test/pds/up.sh
+      - name: contract
+        command: bun run test:contract
