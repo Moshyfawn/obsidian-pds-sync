@@ -1,0 +1,47 @@
+export class Database {
+	private db: Promise<IDBDatabase> | null = null;
+
+	constructor(
+		private name: string,
+		private upgrade: (db: IDBDatabase) => void,
+		private version = 1,
+	) {}
+
+	async request<T>(store: string, mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+		let req: IDBRequest<T> | undefined;
+		await this.transact([store], mode, (tx) => {
+			req = run(tx.objectStore(store));
+		});
+		return (req as IDBRequest<T>).result;
+	}
+
+	async transact(stores: string[], mode: IDBTransactionMode, run: (tx: IDBTransaction) => void): Promise<void> {
+		const db = await this.open();
+		return new Promise((resolve, reject) => {
+			const tx = db.transaction(stores, mode);
+			tx.oncomplete = () => resolve();
+			tx.onerror = () => reject(tx.error);
+			tx.onabort = () => reject(tx.error ?? new Error("IndexedDB transaction aborted"));
+			run(tx);
+		});
+	}
+
+	close(): void {
+		void this.db?.then((db) => db.close()).catch(() => {});
+		this.db = null;
+	}
+
+	private open(): Promise<IDBDatabase> {
+		if (this.db) return this.db;
+		this.db = new Promise<IDBDatabase>((resolve, reject) => {
+			const req = indexedDB.open(this.name, this.version);
+			req.onupgradeneeded = () => this.upgrade(req.result);
+			req.onsuccess = () => resolve(req.result);
+			req.onerror = () => reject(req.error);
+		});
+		this.db.catch(() => {
+			this.db = null;
+		});
+		return this.db;
+	}
+}
