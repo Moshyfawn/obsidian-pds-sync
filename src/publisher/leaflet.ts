@@ -1,3 +1,4 @@
+import { splitLines } from "../util/lines";
 import {
 	imageAlt,
 	imageType,
@@ -72,8 +73,7 @@ export class LeafletRenderer implements Renderer {
 		const refs = new Map<string, string>();
 		for (const part of parts) {
 			if (part.kind !== "prose") continue;
-			part.text = part.text
-				.split(/(?<=\n)/)
+			part.text = splitLines(part.text)
 				.filter((line) => {
 					const ref = REFERENCE.exec(line.replace(/\r?\n$/, ""));
 					if (ref && !refs.has(normalizeLabel(ref[1]))) refs.set(normalizeLabel(ref[1]), ref[2].replace(/^<|>$/g, ""));
@@ -251,12 +251,21 @@ function continuesList(lines: string[], i: number, started: boolean): boolean {
 }
 
 function cells(row: string): string[] {
-	return row
-		.trim()
-		.replace(/^\|/, "")
-		.replace(/(?<!\\)\|$/, "")
-		.split(/(?<!\\)\|/)
-		.map((cell) => cell.trim().replace(/\\\|/g, "|"));
+	const inner = row.trim().replace(/^\|/, "").replace(/(^|[^\\])\|$/, "$1");
+	return splitUnescapedPipes(inner).map((cell) => cell.trim().replace(/\\\|/g, "|"));
+}
+
+function splitUnescapedPipes(row: string): string[] {
+	const cells: string[] = [];
+	let start = 0;
+	for (let i = 0; i < row.length; i++) {
+		if (row[i] === "|" && row[i - 1] !== "\\") {
+			cells.push(row.slice(start, i));
+			start = i + 1;
+		}
+	}
+	cells.push(row.slice(start));
+	return cells;
 }
 
 function quoteBlocks(lines: string[], inline: (text: string) => RichText): Block[] {

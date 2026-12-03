@@ -58,7 +58,7 @@ const codecs: [string, () => Codec][] = [
 
 describe.each(codecs)("%s codec", (_name, codec) => {
 	const newDevice = (remote: MemoryRemote, name: string, rules?: (path: string) => boolean) =>
-		simulatedDevice(remote, name, codec(), rules);
+		simulatedDevice(remote, name, codec(), rules, ".obsidian");
 
 	test("non-overlapping concurrent edits merge without a conflict copy", async () => {
 		const remote = new MemoryRemote();

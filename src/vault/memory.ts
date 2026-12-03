@@ -1,4 +1,4 @@
-import { CONFIG_DIR, safePath } from "./paths";
+import { safePath } from "./paths";
 import type { Vault, VaultChange, VaultFile } from "./vault";
 
 export class MemoryVault implements Vault {
@@ -7,7 +7,10 @@ export class MemoryVault implements Vault {
 	private clock = 0;
 	private listeners = new Set<(change: VaultChange) => void>();
 
-	constructor(private rules: (path: string, data: Uint8Array) => boolean = () => true) {}
+	constructor(
+		private rules: (path: string, data: Uint8Array) => boolean = () => true,
+		private configDir = "",
+	) {}
 
 	async list(): Promise<VaultFile[]> {
 		return [...this.files]
@@ -21,7 +24,7 @@ export class MemoryVault implements Vault {
 	}
 
 	allows(path: string): boolean {
-		return safePath(path, CONFIG_DIR);
+		return safePath(path, this.configDir);
 	}
 
 	async exists(path: string): Promise<boolean> {

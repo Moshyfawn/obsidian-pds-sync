@@ -10,8 +10,9 @@ export function simulatedDevice(
 	deviceName: string,
 	codec: Codec = new PlainCodec(),
 	rules?: (path: string, data: Uint8Array) => boolean,
+	configDir?: string,
 ) {
-	const vault = new MemoryVault(rules);
+	const vault = new MemoryVault(rules, configDir);
 	const index = new MemoryIndexStore();
 	const engine = createSyncEngine({ vault, remote, index, codec }, { deviceName });
 	return { vault, index, engine };

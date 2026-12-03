@@ -1,4 +1,5 @@
 import { diff3Merge } from "node-diff3";
+import { splitLines } from "../util/lines";
 
 export function mergeLines(base: Uint8Array, local: Uint8Array, remote: Uint8Array): Uint8Array | null {
 	const regions = diff3Merge(lines(local), lines(base), lines(remote));
@@ -7,7 +8,7 @@ export function mergeLines(base: Uint8Array, local: Uint8Array, remote: Uint8Arr
 }
 
 function lines(data: Uint8Array): string[] {
-	return new TextDecoder().decode(data).split(/(?<=\n)/);
+	return splitLines(new TextDecoder().decode(data));
 }
 
 export function conflictCopyPath(path: string, device: string, date: Date, taken: Set<string>): string {

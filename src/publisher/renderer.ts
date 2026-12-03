@@ -1,5 +1,6 @@
 import type { BlobRef } from "../atproto/client";
 import type { ImageSize } from "../util/imageSize";
+import { splitLines } from "../util/lines";
 
 export interface RenderInput {
 	path: string;
@@ -84,7 +85,7 @@ export function stripPrivate(body: string): Block[] {
 	};
 	let fence: string | null = null;
 	let comment = false;
-	for (const line of body.split(/(?<=\n)/)) {
+	for (const line of splitLines(body)) {
 		if (fence !== null) {
 			push("code", line);
 			const close = FENCE.exec(line);

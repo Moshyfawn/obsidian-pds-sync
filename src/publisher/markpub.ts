@@ -18,7 +18,7 @@ import {
 
 const CALLOUT = /^([ \t]*(?:>[ \t]?)+)\[!([^\]\n]+)\][+-]?[ \t]*(.*)$/gm;
 const REFERENCE = /^([ \t]{0,3}\[(?!\^)[^\]\n]+\]:[ \t]*)(<[^>\n]*>|\S+)(.*)$/gm;
-const INLINE_CODE = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g;
+const INLINE_CODE = /(^|[^`])(`+)(?!`)[\s\S]*?[^`]\2(?!`)/g;
 const WIKILINK = /(!?)\[\[([^[\]\n]+?)\]\]/g;
 const IMAGE = /!\[([^\]\n]*)\]\((<[^>\n]*>|[^)\s]*)(?:[ \t]+"[^"\n]*")?\)/g;
 const LINK = /\[([^\]\n]*)\]\((<[^>\n]*>|[^)\s]*)(?:[ \t]+"[^"\n]*")?\)/g;
@@ -88,7 +88,8 @@ async function prose(text: string, scope: Scope): Promise<string> {
 	let out = "";
 	let last = 0;
 	for (const code of lines.matchAll(INLINE_CODE)) {
-		out += (await inline(lines.slice(last, code.index), scope)) + code[0];
+		const start = code.index + code[1].length;
+		out += (await inline(lines.slice(last, start), scope)) + code[0].slice(code[1].length);
 		last = code.index + code[0].length;
 	}
 	return (out + (await inline(lines.slice(last), scope))).replace(/\n{3,}/g, "\n\n");
