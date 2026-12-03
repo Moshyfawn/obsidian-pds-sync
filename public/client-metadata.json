@@ -7,6 +7,6 @@
   "grant_types": ["authorization_code", "refresh_token"],
   "response_types": ["code"],
   "redirect_uris": ["https://obsidian-pds-sync.2877686.xyz/callback.html"],
-  "scope": "atproto repo:site.standard.document repo:site.standard.publication repo:xyz.2877686.obsidian-pds-sync.note blob:*/*",
+  "scope": "atproto include:xyz.2877686.obsidian-pds-sync.authSync blob?accept=application/octet-stream include:site.standard.authFull blob?accept=image/*&accept=text/* repo:xyz.2877686.obsidian-pds-sync.note?action=delete repo:site.standard.document repo:site.standard.publication repo:xyz.2877686.obsidian-pds-sync.note blob:*/*",
   "token_endpoint_auth_method": "none"
 }

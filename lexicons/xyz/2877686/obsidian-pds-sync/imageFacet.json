@@ -1,0 +1,15 @@
+{
+  "lexicon": 1,
+  "id": "xyz.2877686.obsidian-pds-sync.imageFacet",
+  "defs": {
+    "main": {
+      "type": "object",
+      "description": "Marks the Markdown image at a byte range of an at.markpub.text and references its blob, so the PDS keeps serving it.",
+      "required": ["index", "image"],
+      "properties": {
+        "index": { "type": "ref", "ref": "at.markpub.facets.baseFormatting#byteSlice" },
+        "image": { "type": "blob", "accept": ["image/*"] }
+      }
+    }
+  }
+}

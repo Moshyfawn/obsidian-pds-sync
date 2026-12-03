@@ -1,0 +1,24 @@
+{
+  "lexicon": 1,
+  "id": "xyz.2877686.obsidian-pds-sync.authSync",
+  "defs": {
+    "main": {
+      "type": "permission-set",
+      "title": "Sync Obsidian vaults",
+      "detail": "Create your Obsidian vault spaces and read and write the notes inside them.",
+      "permissions": [
+        {
+          "type": "permission",
+          "resource": "space",
+          "spaceType": "xyz.2877686.obsidian-pds-sync.vault",
+          "collection": [
+            "xyz.2877686.obsidian-pds-sync.file",
+            "xyz.2877686.obsidian-pds-sync.vaultMeta"
+          ],
+          "action": ["read_self", "create", "update", "delete"],
+          "manage": ["create"]
+        }
+      ]
+    }
+  }
+}
