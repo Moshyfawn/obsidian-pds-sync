@@ -4,10 +4,14 @@
   "description": "Sync your Obsidian vault to an atproto PDS.",
   "type": "module",
   "main": "main.js",
+  "packageManager": "bun@1.4.5",
   "scripts": {
     "dev": "bun esbuild.config.mjs",
     "build": "tsc -noEmit -skipLibCheck && bun esbuild.config.mjs production",
-    "typecheck": "tsc -noEmit -skipLibCheck"
+    "typecheck": "tsc -noEmit -skipLibCheck",
+    "test": "bun test",
+    "audit": "bun audit --prod --audit-level=high",
+    "test:contract": "bun test contract"
   },
   "keywords": [
     "obsidian",
@@ -20,15 +24,20 @@
   "dependencies": {
     "@atcute/client": "5.1.2",
     "@atcute/identity-resolver": "2.0.2",
-    "@atcute/oauth-browser-client": "5.0.2",
-    "@atcute/password-session": "1.0.2",
-    "hash-wasm": "4.12.0"
+    "@atcute/multibase": "1.2.5",
+    "@atcute/oauth-browser-client": "5.1.0",
+    "hash-wasm": "4.12.0",
+    "node-diff3": "4.0.0"
   },
   "devDependencies": {
-    "@atcute/atproto": "4.0.4",
+    "@atcute/lexicons": "2.1.0",
+    "@types/bun": "1.4.5",
     "@types/node": "^22.0.0",
     "esbuild": "0.28.0",
+    "fake-indexeddb": "6.2.8",
+    "fast-check": "4.11.0",
     "obsidian": "1.13.1",
     "typescript": "6.0.3"
-  }
+  },
+  "trustedDependencies": []
 }
