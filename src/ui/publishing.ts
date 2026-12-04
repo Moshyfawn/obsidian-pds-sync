@@ -373,16 +373,17 @@ export class Publishing {
         leaflet: settings.publicationLeaflet,
       });
     }
-    row.setDesc(
-      createFragment((f) => {
-        f.appendText("No publication yet? Create one in ");
-        CREATE_LINKS.forEach(([name, href], i) => {
-          if (i > 0) f.appendText(i === CREATE_LINKS.length - 1 ? " or " : ", ");
-          f.createEl("a", { text: name, href });
-        });
-        f.appendText(".");
-      }),
-    );
+    if (!settings.publicationUri)
+      row.setDesc(
+        createFragment((f) => {
+          f.appendText("No publication yet? Create one in ");
+          CREATE_LINKS.forEach(([name, href], i) => {
+            if (i > 0) f.appendText(i === CREATE_LINKS.length - 1 ? " or " : ", ");
+            f.createEl("a", { text: name, href });
+          });
+          f.appendText(".");
+        }),
+      );
     row.addDropdown((d) => {
       d.addOption("", "Choose a publication");
       for (const option of options.values()) d.addOption(option.uri, option.name);
