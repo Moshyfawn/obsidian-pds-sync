@@ -1,113 +1,143 @@
 import { ButtonComponent, Modal, Notice, Setting } from "obsidian";
 import { errorMessage } from "../util/errors";
 
-const MIN_PASSPHRASE = 8;
+const MIN_PASSWORD = 8;
 
 export const PLAIN_WARNING =
-  "Your PDS host (its operator, and anyone with access to its servers or backups) can read every note, attachment, file name and folder in this vault. Other people can't: the vault space and its attachments aren't public.";
+  "Your hosting provider can read everything in this vault, including file names, but it isn't public.";
 
-export abstract class StepModal extends Modal {
-  protected busy = false;
+export interface StepAction {
+  label: string;
+  run: () => void;
+}
 
-  onClose(): void {
-    this.contentEl.empty();
+export type StepBack = (() => void) | StepAction | null;
+
+export class Steps {
+  busy = false;
+  private generation = 0;
+
+  constructor(
+    private readonly el: HTMLElement,
+    readonly done: () => void,
+    private readonly inPage = false,
+  ) {}
+
+  clear(): void {
+    this.generation++;
+    this.busy = false;
+    this.el.empty();
   }
 
-  protected page(description: string): HTMLElement {
-    this.contentEl.empty();
-    const el = this.contentEl.createDiv();
-    el.createEl("p", { text: description });
+  watch(): () => boolean {
+    const generation = this.generation;
+    return () => generation === this.generation;
+  }
+
+  page(description: string | null): HTMLElement {
+    this.generation++;
+    this.el.empty();
+    const el = this.el.createDiv();
+    if (description) el.createEl("p", { text: description });
     return el;
   }
 
-  protected footer(
+  footer(
     el: HTMLElement,
-    back: (() => void) | null,
+    back: StepBack,
     label: string,
-    next: (button: HTMLButtonElement) => Promise<void>,
+    next: (button: ButtonComponent) => Promise<void>,
     destructive = false,
-  ): HTMLButtonElement {
+  ): ButtonComponent {
     const error = el.createDiv({ cls: "mod-warning" });
-    const row = el.createDiv({ cls: "modal-button-container" });
-    row.createEl("button", { text: back ? "Back" : "Cancel" }).addEventListener("click", () => {
-      if (this.busy) return;
-      if (back) back();
-      else this.close();
+    const row = this.inPage
+      ? new Setting(el).controlEl
+      : el.createDiv({ cls: "modal-button-container" });
+    const secondary =
+      back === null
+        ? { label: "Cancel", run: this.done }
+        : typeof back === "function"
+          ? { label: "Back", run: back }
+          : back;
+    new ButtonComponent(row).setButtonText(secondary.label).onClick(() => {
+      if (!this.busy) secondary.run();
     });
     const confirm = new ButtonComponent(row).setButtonText(label).setCta();
     if (destructive) confirm.setDestructive();
-    const button = confirm.buttonEl;
-    const advance = async () => {
+    confirm.onClick(async () => {
       if (this.busy) return;
       this.busy = true;
-      button.disabled = true;
+      confirm.setDisabled(true);
       error.setText("");
       try {
-        await next(button);
+        await next(confirm);
       } catch (err) {
         error.setText(errorMessage(err));
-        button.setText(label);
-        button.disabled = false;
+        confirm.setButtonText(label).setDisabled(false);
       } finally {
         this.busy = false;
       }
-    };
-    button.addEventListener("click", () => void advance());
-    return button;
+    });
+    return confirm;
   }
 
-  protected passphraseStep(
+  passwordStep(
     description: string,
-    back: (() => void) | null,
+    back: StepBack,
     label: string,
-    next: (passphrase: string, button: HTMLButtonElement) => Promise<void>,
+    next: (password: string, button: ButtonComponent) => Promise<void>,
   ): void {
     const el = this.page(description);
     let first = "";
     let second = "";
-    new Setting(el).setName("Passphrase").addText((t) => {
+    new Setting(el).setName("Encryption password").addText((t) => {
       t.inputEl.type = "password";
       t.onChange((v) => (first = v));
     });
-    new Setting(el).setName("Confirm passphrase").addText((t) => {
+    new Setting(el).setName("Confirm password").addText((t) => {
       t.inputEl.type = "password";
       t.onChange((v) => (second = v));
     });
     this.footer(el, back, label, async (button) => {
-      if (first.length < MIN_PASSPHRASE)
-        throw new Error(`Use at least ${MIN_PASSPHRASE} characters.`);
-      if (first !== second) throw new Error("The passphrases don't match.");
+      if (first.length < MIN_PASSWORD) throw new Error(`Use at least ${MIN_PASSWORD} characters.`);
+      if (first !== second) throw new Error("The passwords don't match.");
       await next(first, button);
     });
   }
 
-  protected recoveryStep(
+  recoveryStep(
     description: string,
     recoveryCode: string,
-    back: (() => void) | null,
+    back: StepBack,
     label: string,
     commit: () => Promise<void>,
   ): void {
     const el = this.page(description);
-    el.createEl("pre", { text: recoveryCode });
+    const key = new Setting(el).setName("Recovery key").addButton((b) =>
+      b.setButtonText("Copy").onClick(async () => {
+        await el.win.navigator.clipboard.writeText(recoveryCode);
+        new Notice("Recovery key copied.");
+      }),
+    );
+    key.descEl.createEl("code", { text: recoveryCode });
     let saved = false;
-    new Setting(el)
-      .addButton((b) =>
-        b.setButtonText("Copy").onClick(async () => {
-          await navigator.clipboard.writeText(recoveryCode);
-          new Notice("PDS Sync: recovery key copied.");
-        }),
-      )
-      .addToggle((t) =>
-        t.setValue(false).onChange((v) => {
-          saved = v;
-          button.disabled = !saved;
-        }),
-      )
-      .setName("I saved it");
+    new Setting(el).setName("I've saved my recovery key").addToggle((t) =>
+      t.setValue(false).onChange((v) => {
+        saved = v;
+        button.setDisabled(!saved);
+      }),
+    );
     const button = this.footer(el, back, label, async () => {
       if (saved) await commit();
     });
-    button.disabled = true;
+    button.setDisabled(true);
+  }
+}
+
+export abstract class StepModal extends Modal {
+  protected readonly steps = new Steps(this.contentEl, () => this.close());
+
+  onClose(): void {
+    this.steps.clear();
   }
 }

@@ -2,6 +2,7 @@ import { toBase64 } from "@atcute/multibase";
 import { type AtpClient, type RepoOp, type SpaceRef, XrpcError } from "../atproto/client";
 import { FILE_COLLECTION, VAULT_SPACE_TYPE } from "../atproto/scopes";
 import { fromBase64 } from "../codec/aead";
+import { tidTime } from "../util/tid";
 import type { BlobRef, Payload, Remote, RemoteChanges, RemoteListing, RemoteOp } from "./remote";
 
 const BLOB_MIME = "application/octet-stream";
@@ -154,6 +155,17 @@ export function listVaultSpaces(client: AtpClient): Promise<SpaceRef[]> {
       cursor = page.cursor;
     } while (cursor);
     return spaces;
+  });
+}
+
+export function lastWritten(client: AtpClient, space: SpaceRef): Promise<Date | null> {
+  return supported(async () => {
+    try {
+      return tidTime(await client.latestRev(space));
+    } catch (err) {
+      if (isXrpc(err, "RepoNotFound")) return null;
+      throw err;
+    }
   });
 }
 

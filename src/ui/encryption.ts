@@ -47,12 +47,12 @@ export class EncryptionModal extends StepModal {
   }
 
   private passphrase(): void {
-    this.passphraseStep(
+    this.steps.passwordStep(
       "Choose a new passphrase for new devices. Devices already connected keep syncing, and nothing is re-uploaded.",
       null,
       "Change passphrase",
       async (passphrase, button) => {
-        button.setText("Changing…");
+        button.setButtonText("Changing…");
         await this.host.rewrapVaultKey((wraps, vaultKey) =>
           changePassphrase(wraps, vaultKey, passphrase),
         );
@@ -64,11 +64,11 @@ export class EncryptionModal extends StepModal {
   private async recovery(): Promise<void> {
     const vaultKey = this.host.vaultKey();
     if (!vaultKey) {
-      this.page("Unlock this vault first.");
+      this.steps.page("Unlock this vault first.");
       return;
     }
     const issued = await issueRecovery(vaultKey);
-    this.recoveryStep(
+    this.steps.recoveryStep(
       "Save your new recovery key. It won't be shown again. Once you replace it, the old recovery key stops working.",
       issued.recoveryCode,
       null,
@@ -81,14 +81,14 @@ export class EncryptionModal extends StepModal {
   }
 
   private turnOn(): void {
-    this.passphraseStep(
+    this.steps.passwordStep(
       "Choose a passphrase. Every file is re-uploaded encrypted, and your other devices ask for it once.",
       null,
       "Continue",
       async (passphrase, button) => {
-        button.setText("Creating key…");
+        button.setButtonText("Creating key…");
         const { vaultKey, wraps, recoveryCode } = await createVaultKey(passphrase);
-        this.recoveryStep(
+        this.steps.recoveryStep(
           "Save your recovery key. If you forget your passphrase, it's the only way back in. It won't be shown again.",
           recoveryCode,
           () => this.turnOn(),
@@ -103,11 +103,11 @@ export class EncryptionModal extends StepModal {
   }
 
   private turnOff(): void {
-    const el = this.page(
+    const el = this.steps.page(
       "Every file is re-uploaded unencrypted, and your other devices switch over on their next sync.",
     );
     el.createEl("p", { text: PLAIN_WARNING, cls: "mod-warning" });
-    this.footer(el, null, "Turn off encryption", async () => {
+    this.steps.footer(el, null, "Turn off encryption", async () => {
       await this.host.changeEncryption({ codec: "plain" });
       this.done("encryption is off. Re-uploading every file unencrypted.");
     });

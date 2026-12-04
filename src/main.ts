@@ -24,9 +24,9 @@ import { LegacyUpgrade } from "./migration/upgrade";
 import { SpaceRemote, SpacesUnsupportedError, spaceOwner, vaultIdOf } from "./remote/space";
 import { vaultKeySecretId, writeSecret } from "./secrets";
 import { DEFAULT_SETTINGS, type PdsSyncSettings } from "./settings";
-import { ConnectVaultModal, type VaultConnection } from "./ui/connectVault";
 import { type EncryptionAction, EncryptionModal } from "./ui/encryption";
 import { Publishing } from "./ui/publishing";
+import { RemoteVaultModal, type VaultConnection } from "./ui/remoteVault";
 import { PdsSyncSettingTab } from "./ui/settingsTab";
 import { SignInModal } from "./ui/signIn";
 import {
@@ -123,8 +123,8 @@ export default class PdsSyncPlugin extends Plugin {
     });
     this.addCommand({
       id: "connect-vault",
-      name: "Connect vault",
-      callback: () => this.openConnectVault(),
+      name: "Choose remote vault…",
+      callback: () => this.openRemoteVault(),
     });
     this.addCommand({
       id: "sync-vault",
@@ -138,7 +138,7 @@ export default class PdsSyncPlugin extends Plugin {
     this.statusBar = new SyncStatusBar(this.addStatusBarItem(), {
       syncNow: () => void this.runSync("manual"),
       reconnect: () => void this.connect(),
-      unlock: () => this.openConnectVault(),
+      unlock: () => this.openRemoteVault(),
       open: (path) => void this.app.workspace.openLinkText(path, "", false),
     });
     this.setStatus(this.restingStatus());
@@ -285,19 +285,13 @@ export default class PdsSyncPlugin extends Plugin {
     this.settingTab?.update();
   }
 
-  openConnectVault(): void {
+  openRemoteVault(): void {
     if (this.hold) return this.hold.run();
     if (!this.client.isLoggedIn) {
       new Notice("Sign in first, in Settings → PDS Sync.");
       return;
     }
-    const locked = this.vaultLocked;
-    new ConnectVaultModal(this.app, this.client, {
-      current: locked ? "" : this.connectedSpace,
-      unlock: locked ? this.connectedSpace : "",
-      defaultName: this.app.vault.getName(),
-      connect: (connection) => this.connectVault(connection),
-    }).open();
+    new RemoteVaultModal(this.app, this).open();
   }
 
   async connectVault({ space, codec, name, vaultKey }: VaultConnection): Promise<void> {
@@ -311,11 +305,12 @@ export default class PdsSyncPlugin extends Plugin {
     void this.runSync("manual");
   }
 
-  private async disconnectVault(): Promise<void> {
+  async disconnectVault(): Promise<void> {
     Object.assign(this.settings, { vaultSpace: "", vaultCodec: "", vaultName: "" });
     await this.saveSettings();
     this.refreshEngine();
     this.setStatus(this.restingStatus());
+    this.settingTab?.update();
   }
 
   get deviceName(): string {

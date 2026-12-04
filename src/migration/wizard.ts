@@ -34,13 +34,13 @@ export class UpgradeWizard extends StepModal {
   }
 
   private intro(): void {
-    const el = this.page(
+    const el = this.steps.page(
       "PDS Sync 2.0 moves your synced notes out of your public account data into a private remote vault, still encrypted with your password.",
     );
     el.createEl("p", {
       text: "Nothing is deleted now. Your old copies stay in your account, so devices still on 1.1 keep working, and you can go back.",
     });
-    this.footer(el, null, "Continue", () => this.route());
+    this.steps.footer(el, null, "Continue", () => this.route());
   }
 
   private async route(): Promise<void> {
@@ -53,7 +53,7 @@ export class UpgradeWizard extends StepModal {
   }
 
   private signIn(): void {
-    const el = this.page("2.0 signs in through your browser. App passwords no longer work.");
+    const el = this.steps.page("2.0 signs in through your browser. App passwords no longer work.");
     let handle = this.upgrade.identifier;
     new Setting(el).setName("Handle").addText((t) =>
       t
@@ -65,20 +65,20 @@ export class UpgradeWizard extends StepModal {
     this.unsubscribe = this.upgrade.client.onStateChange((state) => {
       if (state === "signedIn") void this.route();
     });
-    this.footer(
+    this.steps.footer(
       el,
       () => this.intro(),
       "Sign in",
       async (button) => {
         if (!handle.trim()) throw new Error("Enter your handle.");
         await this.upgrade.signIn(handle);
-        button.setText("Waiting for your browser…");
+        button.setButtonText("Waiting for your browser…");
       },
     );
   }
 
   private passphrase(): void {
-    const el = this.page(
+    const el = this.steps.page(
       "Enter the encryption password you used in 1.1. It keeps protecting your notes.",
     );
     let passphrase = this.upgrade.storedPassphrase();
@@ -86,9 +86,9 @@ export class UpgradeWizard extends StepModal {
       t.inputEl.type = "password";
       t.setValue(passphrase).onChange((v) => (passphrase = v));
     });
-    this.footer(el, null, "Continue", async (button) => {
+    this.steps.footer(el, null, "Continue", async (button) => {
       if (!passphrase) throw new Error("Enter your encryption password.");
-      button.setText("Checking…");
+      button.setButtonText("Checking…");
       const choice = await this.upgrade.unlock(passphrase);
       if (choice.kind === "new") return this.recovery(choice);
       await this.upgrade.createSpace(choice);
@@ -99,7 +99,7 @@ export class UpgradeWizard extends StepModal {
   }
 
   private recovery(choice: Extract<VaultChoice, { kind: "new" }>): void {
-    this.recoveryStep(
+    this.steps.recoveryStep(
       "New in 2.0: a recovery key. If you forget your encryption password, it's the only way back in. It won't be shown again.",
       choice.recoveryCode,
       () => this.passphrase(),
@@ -112,7 +112,7 @@ export class UpgradeWizard extends StepModal {
   }
 
   private chooseScope(note?: string): void {
-    const el = this.page("What should sync? 1.1 synced only the notes you flagged.");
+    const el = this.steps.page("What should sync? 1.1 synced only the notes you flagged.");
     if (note) el.createEl("p", { text: note, cls: "setting-item-description" });
     let scope: Scope = "flagged";
     new Setting(el)
@@ -127,18 +127,18 @@ export class UpgradeWizard extends StepModal {
           .setValue(scope)
           .onChange((v) => (scope = v as Scope)),
       );
-    this.footer(el, null, "Continue", async () => void this.review(scope));
+    this.steps.footer(el, null, "Continue", async () => void this.review(scope));
   }
 
   private async review(scope: Scope): Promise<void> {
-    const el = this.page("Counting your notes…");
+    const el = this.steps.page("Counting your notes…");
     let plan: Awaited<ReturnType<LegacyUpgrade["plan"]>>;
     try {
       plan = await this.upgrade.plan(scope);
     } catch (err) {
       el.setText(`Couldn't read your notes: ${errorMessage(err)}`);
       el.addClass("mod-warning");
-      this.footer(
+      this.steps.footer(
         el,
         () => this.chooseScope(),
         "Try again",
@@ -173,7 +173,7 @@ export class UpgradeWizard extends StepModal {
     details.createEl("li", {
       text: "Published posts keep their links and are re-rendered, without %%comments%%.",
     });
-    this.footer(
+    this.steps.footer(
       el,
       () => this.chooseScope(),
       "Start",
@@ -182,7 +182,7 @@ export class UpgradeWizard extends StepModal {
   }
 
   private async progress(scope: Scope | null): Promise<void> {
-    const el = this.page(
+    const el = this.steps.page(
       "Upgrading. You can close this window; reopen it from Settings → PDS Sync to check on it.",
     );
     const status = el.createEl("p");
@@ -193,14 +193,14 @@ export class UpgradeWizard extends StepModal {
         `The upgrade stopped: ${errorMessage(err)}. Nothing was lost; it picks up where it left off.`,
       );
       status.addClass("mod-warning");
-      this.footer(el, null, "Try again", async () => void this.progress(null));
+      this.steps.footer(el, null, "Try again", async () => void this.progress(null));
       return;
     }
     this.done();
   }
 
   private done(): void {
-    const el = this.page("Done. Your notes now sync through your remote vault.");
+    const el = this.steps.page("Done. Your notes now sync through your remote vault.");
     el.createEl("p", {
       text: "Your 1.1 copies are still in your account and nothing was deleted, so upgrade your other devices whenever you like. Until then, edits made on a device still on 1.1 are copied into your remote vault.",
     });
@@ -221,7 +221,7 @@ export class FinishMigrationModal extends StepModal {
 
   onOpen(): void {
     this.setTitle("Finish migration");
-    const el = this.page(
+    const el = this.steps.page(
       "This deletes your old 1.1 copies from your public account data. First it copies in the last edits from devices still on 1.1 and checks that each note opens from your remote vault. A copy is deleted only after its note passes.",
     );
     el.createEl("p", {
@@ -231,14 +231,14 @@ export class FinishMigrationModal extends StepModal {
       text: "This needs a one-time permission to delete them. If it isn't granted yet, your browser opens to approve it.",
       cls: "setting-item-description",
     });
-    this.footer(
+    this.steps.footer(
       el,
       null,
       "Finish migration",
       async (button) => {
-        button.setText("Finishing…");
+        button.setButtonText("Finishing…");
         const result = await this.upgrade.requestFinish();
-        const done = this.page(
+        const done = this.steps.page(
           result
             ? describeFinish(result)
             : "Approve the permission in your browser. The deletion runs when you're back in Obsidian, and a notice reports the result.",

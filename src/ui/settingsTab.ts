@@ -12,6 +12,7 @@ import {
 } from "obsidian";
 import type PdsSyncPlugin from "../main";
 import type { EncryptionAction } from "./encryption";
+import { RemoteVaultPage } from "./remoteVault";
 import { issueSummary, type StatusState, type StatusView } from "./statusBar";
 import { SyncIssuesPage } from "./syncIssues";
 import { timeAgo } from "../util/time";
@@ -206,33 +207,26 @@ export class PdsSyncSettingTab extends PluginSettingTab {
   }
 
   private remoteVault(): SettingGroupItem {
+    const { plugin } = this;
+    const { settings } = plugin;
     return {
+      type: "page",
       name: "Remote vault",
-      visible: () => this.plugin.client.state !== "signedOut",
-      render: (setting) => this.renderRemoteVault(setting),
+      desc: this.remoteVaultDesc(),
+      visible: () => plugin.client.state !== "signedOut" && !plugin.hold,
+      displayValue: () => (plugin.connectedSpace ? settings.vaultName : "Not connected"),
+      status: () => (plugin.vaultLocked ? "warning" : null),
+      page: () => new RemoteVaultPage(this.app, plugin),
     };
   }
 
-  private renderRemoteVault(setting: Setting): void {
-    const { settings } = this.plugin;
-    const choose = () => this.plugin.openConnectVault();
-    if (!this.plugin.connectedSpace) {
-      setting
-        .setDesc("Not connected.")
-        .addButton((b) => b.setButtonText("Choose").setCta().onClick(choose));
-      return;
-    }
-    if (this.plugin.vaultLocked) {
-      setting
-        .setDesc(`${settings.vaultName || "This vault"} is locked on this device.`)
-        .addButton((b) => b.setButtonText("Unlock").setCta().onClick(choose));
-      return;
-    }
-    const encryption =
-      settings.vaultCodec === "encrypting" ? "End-to-end encrypted" : "Not end-to-end encrypted";
-    setting
-      .setDesc(`${settings.vaultName} · ${encryption}`)
-      .addButton((b) => b.setButtonText("Switch").onClick(choose));
+  private remoteVaultDesc(): string {
+    const { plugin } = this;
+    if (!plugin.connectedSpace) return "Choose the remote vault this vault syncs with.";
+    if (plugin.vaultLocked) return "Locked on this device";
+    return plugin.settings.vaultCodec === "encrypting"
+      ? "End-to-end encrypted"
+      : "Not end-to-end encrypted";
   }
 
   private syncStatus(): SettingGroupItem {
