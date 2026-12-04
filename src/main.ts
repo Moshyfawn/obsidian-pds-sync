@@ -30,6 +30,7 @@ import { ConnectVaultModal, type VaultConnection } from "./ui/connectVault";
 import { type EncryptionAction, EncryptionModal } from "./ui/encryption";
 import { Publishing } from "./ui/publishing";
 import { PdsSyncSettingTab } from "./ui/settingsTab";
+import { SignInModal } from "./ui/signIn";
 import { type StatusState, type StatusView, type SyncHold, SyncStatusBar } from "./ui/statusBar";
 import { excludedBy } from "./vault/rules";
 import { ObsidianVault } from "./vault/obsidian";
@@ -375,8 +376,12 @@ export default class PdsSyncPlugin extends Plugin {
 				identifier,
 				[scopeFor({ publishing }), ...extraScopes].join(" "),
 			);
-			window.open(url.toString(), "_external");
-			new Notice("PDS Sync: continue signing in in your browser…");
+			if (Platform.isMobile) {
+				new SignInModal(this.app, url.toString()).open();
+			} else {
+				window.open(url.toString(), "_external");
+				new Notice("PDS Sync: continue signing in in your browser…");
+			}
 		} catch (err) {
 			new Notice(`PDS Sync: ${errorMessage(err)}`);
 		}
