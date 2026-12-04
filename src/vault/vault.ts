@@ -19,3 +19,9 @@ export interface Vault {
 	rename(from: string, to: string): Promise<void>;
 	watch(listener: (change: VaultChange) => void): () => void;
 }
+
+export class VanishedFile extends Error {
+	constructor(readonly path: string) {
+		super(`${path} is no longer in the vault`);
+	}
+}

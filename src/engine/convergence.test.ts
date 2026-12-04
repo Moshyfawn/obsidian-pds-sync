@@ -284,6 +284,24 @@ const staleDelete = (d: number, w: number, slot: number, edits: number) =>
 		await deleter.idle();
 	});
 
+const vanishMidRun = (d: number, slot: number, calls: number) =>
+	act(`${NAMES[d]}: delete file ${slot} after call ${calls} of a sync`, async (world) => {
+		const target = world.devices[d];
+		await world.finish(d);
+		target.link.crash = null;
+		target.link.offline = 0;
+		target.sync("manual");
+		for (let i = 0; i < calls; i++) await target.step();
+		const files = await target.files();
+		const path = nth([...files.keys()], slot);
+		if (path) {
+			for (const t of tokensIn(files.get(path) ?? "")) world.deliberatelyDeleted.add(t);
+			await target.vault.trashFile(path);
+		}
+		await target.idle();
+		expect(target.failure).toBeNull();
+	});
+
 const siblingRace = (slot: number, turn: number) =>
 	act(`file ${slot}: sibling writes, the losing one deleted (turn ${turn})`, async (world) => {
 		if (world.devices.length < 3) return;
@@ -379,6 +397,7 @@ function acts(count: number): [number, fc.Arbitrary<Act>][] {
 		)],
 		[2, fc.tuple(device, device, slot, fc.integer({ min: 1, max: 3 })).map(([d, w, file, edits]) => staleDelete(d, w, file, edits))],
 		[2, fc.tuple(slot, fc.nat({ max: 2 })).map(([file, turn]) => siblingRace(file, turn))],
+		[3, fc.tuple(device, slot, fc.nat({ max: 8 })).map(([d, file, calls]) => vanishMidRun(d, file, calls))],
 		[1, fc.constant(act("the host resets its op log", async (world) => world.resetLog()))],
 	];
 }

@@ -1,5 +1,5 @@
 import { safePath } from "./paths";
-import type { Vault, VaultChange, VaultFile } from "./vault";
+import { type Vault, type VaultChange, type VaultFile, VanishedFile } from "./vault";
 
 export class MemoryVault implements Vault {
 	private files = new Map<string, Uint8Array>();
@@ -72,7 +72,7 @@ export class MemoryVault implements Vault {
 
 	private file(path: string): Uint8Array {
 		const data = this.files.get(path);
-		if (!data) throw new Error(`No such file: ${path}`);
+		if (!data) throw new VanishedFile(path);
 		return data;
 	}
 

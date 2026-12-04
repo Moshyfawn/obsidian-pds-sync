@@ -2,7 +2,7 @@ import { type Codec, type FileKind, type FileState, type Tombstone, fileKind, is
 import type { Base, IndexEntry, IndexStore } from "../indexStore/indexStore";
 import type { Payload, Remote, RemoteOp } from "../remote/remote";
 import { sha256Hex } from "../util/hash";
-import type { Vault, VaultFile } from "../vault/vault";
+import { type Vault, type VaultFile, VanishedFile } from "../vault/vault";
 import { availablePath, conflictCopyPath, mergeLines } from "./merge";
 import { RenameLog } from "./renames";
 
@@ -104,6 +104,7 @@ interface Run extends SyncPorts {
 	changes: Map<string, RemoteOp[]>;
 	blind: boolean;
 	unreconciled: Map<string, IndexEntry>;
+	vanished: boolean;
 }
 
 type PutOp = Extract<RemoteOp, { type: "put" }>;
@@ -180,6 +181,7 @@ async function syncOnce(
 		changes,
 		blind,
 		unreconciled: new Map(entries.filter((e) => !unreadable.has(e.rkey)).map((e) => [e.rkey, e])),
+		vanished: false,
 	};
 
 	for (const entry of entries) {
@@ -190,24 +192,39 @@ async function syncOnce(
 	const unbound = unboundPaths(run);
 	for (const tier of TIERS) {
 		for (const item of paced(incoming, tier, (i) => i.state.path, (i) => contentSize(i.state))) {
-			await pullNew(run, item, unbound);
+			await unlessVanished(run, () => pullNew(run, item, unbound));
 			run.advance();
 		}
 		const indexed = new Set(indexedPaths.values());
 		for (const file of paced(await run.vault.list(), tier, (f) => f.path, (f) => f.size)) {
 			if (indexed.has(file.path)) continue;
-			await pushNew(run, file.path);
+			await unlessVanished(run, () => pushNew(run, file.path));
 			if (outgoing.has(file.path)) run.advance();
 		}
 	}
 
 	const otherMode = listed ? await reencode(run, changes) : null;
-	await run.index.setCursor({ rev, listedAt, ...(unreadable.size > 0 && { unreadable: [...unreadable.keys()] }) });
+	await run.index.setCursor({
+		rev,
+		listedAt: run.vanished ? 0 : listedAt,
+		...(unreadable.size > 0 && { unreadable: [...unreadable.keys()] }),
+	});
 	return {
 		tooLarge: run.tooLarge,
 		unreadable: [...unreadable].map(([rkey, path]) => ({ rkey, path })),
 		otherMode,
 	};
+}
+
+async function unlessVanished(run: Run, task: () => Promise<void>): Promise<boolean> {
+	try {
+		await task();
+		return true;
+	} catch (err) {
+		if (!(err instanceof VanishedFile)) throw err;
+		run.vanished = true;
+		return false;
+	}
 }
 
 function trackPaths(index: IndexStore, paths: Map<string, string | null>): IndexStore {
@@ -284,7 +301,7 @@ function samePayload(a: RemoteOp, b: RemoteOp | undefined): boolean {
 async function reconcileOnce(run: Run, entry: IndexEntry) {
 	if (!run.unreconciled.delete(entry.rkey)) return;
 	try {
-		await reconcile(run, entry, run.changes.get(entry.rkey) ?? []);
+		await unlessVanished(run, () => reconcile(run, entry, run.changes.get(entry.rkey) ?? []));
 	} catch (err) {
 		if (!(err instanceof UnreadableRecord)) throw err;
 		run.unreadable.set(entry.rkey, entry.path);
@@ -539,8 +556,7 @@ async function reencode(run: Run, changes: Map<string, RemoteOp[]>): Promise<num
 		const op = changes.get(rkey)?.at(-1);
 		if (op?.type !== "put" || !base || excluded || path !== base.path || !left.has(rkey)) continue;
 		if (base.record && base.record !== (await recordHash(op.payload))) continue;
-		await reassert(run, rkey, base);
-		left.delete(rkey);
+		if (await unlessVanished(run, () => reassert(run, rkey, base))) left.delete(rkey);
 	}
 	return left.size;
 }

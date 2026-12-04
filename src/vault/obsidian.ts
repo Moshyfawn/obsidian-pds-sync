@@ -10,7 +10,7 @@ import {
 } from "obsidian";
 import { safePath } from "./paths";
 import { type SyncRules, syncedBy, syncFlagged } from "./rules";
-import type { Vault, VaultChange, VaultFile } from "./vault";
+import { type Vault, type VaultChange, type VaultFile, VanishedFile } from "./vault";
 
 export class ObsidianVault implements Vault {
 	constructor(
@@ -42,7 +42,13 @@ export class ObsidianVault implements Vault {
 	}
 
 	async read(path: string): Promise<Uint8Array> {
-		return new Uint8Array(await this.app.vault.readBinary(this.file(path)));
+		const file = this.file(path);
+		try {
+			return new Uint8Array(await this.app.vault.readBinary(file));
+		} catch (err) {
+			if (!(await this.app.vault.adapter.exists(path))) throw new VanishedFile(path);
+			throw err;
+		}
 	}
 
 	async write(path: string, data: Uint8Array): Promise<void> {
@@ -117,7 +123,7 @@ export class ObsidianVault implements Vault {
 
 	private file(path: string): TFile {
 		const file = this.app.vault.getFileByPath(path);
-		if (!file) throw new Error(`No such file: ${path}`);
+		if (!file) throw new VanishedFile(path);
 		return file;
 	}
 
