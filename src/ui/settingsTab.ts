@@ -144,14 +144,19 @@ export class PdsSyncSettingTab extends PluginSettingTab {
 
   private yourAccount(): SettingGroupItem[] {
     const { client } = this.plugin;
+    const account: SettingGroupItem = {
+      name: "Your account",
+      render: (setting) => this.renderAccount(setting),
+    };
+    if (client.state !== "signedOut") return [account];
     return [
       {
         name: "Handle",
         desc: "Your Bluesky or other Atmosphere handle.",
-        visible: () => client.state === "signedOut" && !this.signIn.pending,
+        visible: () => !this.signIn.pending,
         control: { type: "text", key: "identifier", placeholder: "alice.bsky.social" },
       },
-      { name: "Your account", render: (setting) => this.renderAccount(setting) },
+      account,
     ];
   }
 
