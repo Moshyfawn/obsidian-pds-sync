@@ -270,14 +270,14 @@ export class RemoteVaultFlow {
   ): void {
     const el = this.steps.page(method.description);
     let secret = "";
-    new Setting(el).setName(method.field).addText((t) => {
+    const field = new Setting(el).setName(method.field).addText((t) => {
       t.inputEl.type = method.inputType;
       t.inputEl.autocapitalize = "off";
       t.inputEl.spellcheck = false;
       t.setPlaceholder(method.placeholder);
       t.onChange((v) => (secret = v));
     });
-    el.createDiv({ cls: "setting-item-description" })
+    field.descEl
       .createEl("a", { text: method.switchText, href: "#" })
       .addEventListener("click", (e) => {
         e.preventDefault();
@@ -451,7 +451,7 @@ export class RemoteVaultPage extends SettingPage {
 
   display(): void {
     this.steps?.clear();
-    const steps = new Steps(this.containerEl, () => flow.home(), true);
+    const steps = new Steps(this.containerEl, () => flow.home());
     const flow = new RemoteVaultFlow(this.app, this.host, steps);
     this.steps = steps;
     flow.home();

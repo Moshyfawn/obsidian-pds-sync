@@ -20,7 +20,6 @@ export class Steps {
   constructor(
     private readonly el: HTMLElement,
     readonly done: () => void,
-    private readonly inPage = false,
   ) {}
 
   clear(): void {
@@ -50,9 +49,7 @@ export class Steps {
     destructive = false,
   ): ButtonComponent {
     const error = el.createDiv({ cls: "mod-warning" });
-    const row = this.inPage
-      ? new Setting(el).controlEl
-      : el.createDiv({ cls: "modal-button-container" });
+    const row = el.createDiv({ cls: "modal-button-container" });
     const secondary =
       back === null
         ? { label: "Cancel", run: this.done }
