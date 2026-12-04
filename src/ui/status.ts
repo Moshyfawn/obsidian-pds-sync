@@ -1,5 +1,4 @@
 import type { Unreadable } from "../engine/engine";
-import { plural } from "../util/plural";
 import { timeAgo } from "../util/time";
 
 export type StatusState =
@@ -98,14 +97,8 @@ export function statusText(view: StatusView): string {
   }
 }
 
-export function issueSummary({ conflicts, tooLarge, unreadable }: StatusView): string {
-  const skipped = tooLarge.length + unreadable.length;
-  return [
-    conflicts.length > 0 ? plural(conflicts.length, "conflicted copy", "conflicted copies") : "",
-    skipped > 0 ? plural(skipped, "skipped file") : "",
-  ]
-    .filter(Boolean)
-    .join(", ");
+export function issueCount({ conflicts, tooLarge, unreadable }: StatusView): number {
+  return conflicts.length + tooLarge.length + unreadable.length;
 }
 
 export function issueGroups({ conflicts, tooLarge, unreadable }: StatusView): SyncIssueGroup[] {
