@@ -49,7 +49,7 @@ export type SyncStep = (ports: SyncPorts) => Promise<void>;
 export type SettingsSection = () => SettingDefinitionItem[];
 
 export default class PdsSyncPlugin extends Plugin {
-  settings!: PdsSyncSettings;
+  declare settings: PdsSyncSettings;
   client!: AtpClient;
   private vault!: ObsidianVault;
   publishing!: Publishing;

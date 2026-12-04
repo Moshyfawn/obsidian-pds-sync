@@ -507,18 +507,16 @@ async function converges(world: World, codec: Codec) {
   expect(lost).toEqual([]);
 }
 
-const scenario = fc
-  .integer({ min: 2, max: 3 })
-  .chain((count) =>
-    fc.tuple(
-      fc.constant(count),
-      fc.commands([commands(count)], {
-        maxCommands: 120,
-        size: "max",
-        replayPath: process.env.FC_REPLAY,
-      }),
-    ),
-  );
+const scenario = fc.integer({ min: 2, max: 3 }).chain((count) =>
+  fc.tuple(
+    fc.constant(count),
+    fc.commands([commands(count)], {
+      maxCommands: 120,
+      size: "max",
+      replayPath: process.env.FC_REPLAY,
+    }),
+  ),
+);
 
 const vaultKey = crypto.getRandomValues(new Uint8Array(32));
 const codecs: [string, () => Codec][] = [

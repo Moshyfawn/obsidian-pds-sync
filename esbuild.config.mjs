@@ -29,7 +29,7 @@ const context = await esbuild.context({
     "@lezer/lr",
   ],
   format: "cjs",
-  target: "es2021",
+  target: ["chrome106", "ios15.6"],
   logLevel: "info",
   sourcemap: prod ? false : "inline",
   treeShaking: true,

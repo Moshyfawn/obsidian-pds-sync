@@ -37,6 +37,7 @@
     "@types/node": "^22.0.0",
     "esbuild": "0.28.2",
     "eslint": "10.15.0",
+    "eslint-plugin-es-x": "10.1.0",
     "eslint-plugin-obsidianmd": "0.6.0",
     "fake-indexeddb": "6.2.8",
     "fast-check": "4.11.0",
