@@ -29,7 +29,7 @@ export class Steps {
     this.el.empty();
   }
 
-  watch(): () => boolean {
+  trackPage(): () => boolean {
     const generation = this.generation;
     return () => generation === this.generation;
   }

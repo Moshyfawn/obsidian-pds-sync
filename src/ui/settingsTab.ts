@@ -12,7 +12,7 @@ import {
 } from "obsidian";
 import type PdsSyncPlugin from "../main";
 import type { EncryptionAction } from "./encryption";
-import { RemoteVaultPage } from "./remoteVault";
+import { encryptionLabel, RemoteVaultPage } from "./remoteVault";
 import { issueSummary, type StatusState, statusText } from "./status";
 import { SyncIssuesPage } from "./syncIssues";
 import { excludedBy, type SyncMode } from "../vault/rules";
@@ -223,9 +223,7 @@ export class PdsSyncSettingTab extends PluginSettingTab {
     const { plugin } = this;
     if (!plugin.connectedSpace) return "Choose the remote vault this vault syncs with.";
     if (plugin.vaultLocked) return "Locked on this device";
-    return plugin.settings.vaultCodec === "encrypting"
-      ? "End-to-end encrypted"
-      : "Not end-to-end encrypted";
+    return encryptionLabel(plugin.settings.vaultCodec);
   }
 
   private syncStatus(): SettingGroupItem {
