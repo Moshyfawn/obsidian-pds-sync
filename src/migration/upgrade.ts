@@ -240,6 +240,7 @@ export class LegacyUpgrade extends Component {
         codec: "encrypting",
         sealedName,
         wraps: choice.wraps,
+        createdOn: this.plugin.deviceName,
       });
     }
     const vaultId = vaultIdOf(space);

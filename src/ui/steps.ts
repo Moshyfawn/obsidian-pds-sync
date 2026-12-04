@@ -110,7 +110,7 @@ export class Steps {
     recoveryCode: string,
     back: StepBack,
     label: string,
-    commit: () => Promise<void>,
+    commit: (button: ButtonComponent) => Promise<void>,
     destructive = false,
   ): void {
     const el = this.page(description);
@@ -132,8 +132,8 @@ export class Steps {
       el,
       back,
       label,
-      async () => {
-        if (saved) await commit();
+      async (confirm) => {
+        if (saved) await commit(confirm);
       },
       destructive,
     );

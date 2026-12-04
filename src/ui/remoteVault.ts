@@ -40,12 +40,18 @@ export interface RemoteVaultHost {
   readonly settings: Pick<PdsSyncSettings, "vaultName" | "vaultCodec">;
   readonly connectedSpace: SpaceRef | "";
   readonly vaultLocked: boolean;
+  readonly deviceName: string;
   connectVault(connection: VaultConnection): Promise<void>;
   disconnectVault(): Promise<void>;
 }
 
 type EncryptedMeta = Extract<VaultMeta, { codec: "encrypting" }>;
-type NewVault = { target: SpaceRef | null; plainOnly: boolean; name: string };
+type NewVault = {
+  target: SpaceRef | null;
+  plainOnly: boolean;
+  name: string;
+  mode: CodecMode;
+};
 type CreatedKey = Awaited<ReturnType<typeof createVaultKey>>;
 type Entry = { space: SpaceRef; meta: VaultMeta | null | Error; synced: Date | null };
 
@@ -54,7 +60,6 @@ export class RemoteVaultFlow {
     private readonly app: App,
     private readonly host: RemoteVaultHost,
     private readonly steps: Steps,
-    private readonly createElsewhere: ((target: SpaceRef | null) => void) | null = null,
   ) {}
 
   home(): void {
@@ -127,8 +132,8 @@ export class RemoteVaultFlow {
           : "You don't have a remote vault yet.",
       )
       .addButton((b) => {
-        b.setButtonText("Create").onClick(() => this.startCreate(null));
-        if (!latest) b.setCta();
+        b.setButtonText("Create").onClick(() => void this.create(null, () => void this.list()));
+        if (entries.length === 0) b.setCta();
       });
   }
 
@@ -159,7 +164,9 @@ export class RemoteVaultFlow {
       row
         .setName("Unfinished vault")
         .setDesc("Its setup didn't finish.")
-        .addButton((b) => b.setButtonText("Set up").onClick(() => this.startCreate(space)));
+        .addButton((b) =>
+          b.setButtonText("Set up").onClick(() => void this.create(space, () => void this.list())),
+        );
       return;
     }
     const origin = originText(meta.createdOn, synced);
@@ -244,6 +251,7 @@ export class RemoteVaultFlow {
         if (!this.steps.busy) this.unlock(space, meta, back, !useRecovery);
       });
     this.steps.footer(el, back, "Unlock vault", async (button) => {
+      const live = this.steps.watch();
       if (!secret)
         throw new Error(
           useRecovery ? "Enter your recovery key." : "Enter your encryption password.",
@@ -257,17 +265,17 @@ export class RemoteVaultFlow {
         );
       });
       const name = await openVaultName(vaultKey, space, meta.sealedName);
-      await this.finish({ space, codec: "encrypting", name, vaultKey });
+      await this.finish({ space, codec: "encrypting", name, vaultKey }, live);
     });
   }
 
-  private startCreate(target: SpaceRef | null): void {
-    if (this.createElsewhere) this.createElsewhere(target);
-    else void this.create(target, () => void this.list());
-  }
-
-  async create(target: SpaceRef | null, back: StepBack): Promise<void> {
-    const vault: NewVault = { target, plainOnly: false, name: this.app.vault.getName() };
+  private async create(target: SpaceRef | null, back: StepBack): Promise<void> {
+    const vault: NewVault = {
+      target,
+      plainOnly: false,
+      name: this.app.vault.getName(),
+      mode: "encrypting",
+    };
     if (target) {
       const el = this.steps.page(null);
       const live = this.steps.watch();
@@ -281,15 +289,12 @@ export class RemoteVaultFlow {
         return;
       }
       if (!live()) return;
+      if (vault.plainOnly) vault.mode = "plain";
     }
-    this.createStep(vault, back);
+    this.nameStep(vault, back);
   }
 
-  private createStep(
-    vault: NewVault,
-    back: StepBack,
-    mode: CodecMode = vault.plainOnly ? "plain" : "encrypting",
-  ): void {
+  private nameStep(vault: NewVault, back: StepBack): void {
     const el = this.steps.page(
       vault.target
         ? "Finish setting up this remote vault."
@@ -303,20 +308,33 @@ export class RemoteVaultFlow {
           vault.name = v;
         }),
       );
-    new Setting(el).setName("Encryption").addDropdown((d) => {
+    this.steps.footer(el, back, "Continue", async () => {
+      const name = vault.name.trim();
+      if (!name) throw new Error("Enter a vault name.");
+      vault.name = name;
+      this.encryptionStep(vault, back);
+    });
+  }
+
+  private encryptionStep(vault: NewVault, back: StepBack): void {
+    const el = this.steps.page(null);
+    const encrypting = vault.mode === "encrypting";
+    const setting = new Setting(el).setName("End-to-end encryption").addDropdown((d) => {
       d.addOption("encrypting", "End-to-end (recommended)");
       d.addOption("plain", "Off");
-      d.setValue(mode).setDisabled(vault.plainOnly);
-      d.onChange((v) => this.createStep(vault, back, v as CodecMode));
+      d.setValue(vault.mode).setDisabled(vault.plainOnly);
+      d.onChange((v) => {
+        vault.mode = v as CodecMode;
+        this.encryptionStep(vault, back);
+      });
     });
-    const about = el.createDiv({ cls: "setting-item-description" });
-    if (mode === "encrypting") {
-      about.setText(
+    if (encrypting) {
+      setting.setDesc(
         "Only your devices can read this vault, and you'll choose an encryption password and get a recovery key.",
       );
     } else {
-      about.setText(PLAIN_WARNING);
-      about.addClass("mod-warning");
+      setting.setDesc(PLAIN_WARNING);
+      setting.descEl.addClass("mod-warning");
     }
     if (vault.plainOnly) {
       el.createDiv({
@@ -324,21 +342,29 @@ export class RemoteVaultFlow {
         cls: "setting-item-description",
       });
     }
-    this.steps.footer(el, back, "Continue", async () => {
-      const name = vault.name.trim();
-      if (!name) throw new Error("Enter a vault name.");
-      vault.name = name;
-      if (mode === "encrypting") return this.password(vault, back);
+    const toName = () => this.nameStep(vault, back);
+    if (encrypting) {
+      this.steps.footer(el, toName, "Continue", async () => this.password(vault, back));
+      return;
+    }
+    this.steps.footer(el, toName, "Create vault", async (button) => {
+      const live = this.steps.watch();
+      button.setButtonText("Creating…");
       const space = vault.target ?? (await createVaultSpace(this.host.client));
-      await writeVaultMeta(this.host.client, space, { codec: "plain", name, wraps: [] });
-      await this.finish({ space, codec: "plain", name, vaultKey: null });
+      await writeVaultMeta(this.host.client, space, {
+        codec: "plain",
+        name: vault.name,
+        wraps: [],
+        createdOn: this.host.deviceName,
+      });
+      await this.finish({ space, codec: "plain", name: vault.name, vaultKey: null }, live);
     });
   }
 
   private password(vault: NewVault, back: StepBack): void {
     this.steps.passwordStep(
       "Choose an encryption password, which you'll enter once on each new device.",
-      () => this.createStep(vault, back, "encrypting"),
+      () => this.encryptionStep(vault, back),
       "Continue",
       async (password, button) => {
         button.setButtonText("Creating…");
@@ -353,27 +379,28 @@ export class RemoteVaultFlow {
       key.recoveryCode,
       () => this.password(vault, back),
       "Create vault",
-      async () => {
+      async (button) => {
+        const live = this.steps.watch();
+        button.setButtonText("Creating…");
         const space = vault.target ?? (await createVaultSpace(this.host.client));
         const sealedName = await sealVaultName(key.vaultKey, space, vault.name);
         await writeVaultMeta(this.host.client, space, {
           codec: "encrypting",
           sealedName,
           wraps: key.wraps,
+          createdOn: this.host.deviceName,
         });
-        await this.finish({
-          space,
-          codec: "encrypting",
-          name: vault.name,
-          vaultKey: key.vaultKey,
-        });
+        await this.finish(
+          { space, codec: "encrypting", name: vault.name, vaultKey: key.vaultKey },
+          live,
+        );
       },
     );
   }
 
-  private async finish(connection: VaultConnection): Promise<void> {
+  private async finish(connection: VaultConnection, live = this.steps.watch()): Promise<void> {
     await this.host.connectVault(connection);
-    this.steps.done();
+    if (live()) this.steps.done();
   }
 }
 
@@ -391,14 +418,7 @@ export class RemoteVaultPage extends SettingPage {
   display(): void {
     this.steps?.clear();
     const steps = new Steps(this.containerEl, () => flow.home(), true);
-    const flow: RemoteVaultFlow = new RemoteVaultFlow(this.app, this.host, steps, (target) =>
-      new RemoteVaultModal(this.app, this.host, {
-        create: target,
-        closed: () => {
-          if (this.steps === steps) flow.home();
-        },
-      }).open(),
-    );
+    const flow = new RemoteVaultFlow(this.app, this.host, steps);
     this.steps = steps;
     flow.home();
   }
@@ -410,41 +430,23 @@ export class RemoteVaultPage extends SettingPage {
   }
 }
 
-export interface RemoteVaultModalOptions {
-  create?: SpaceRef | null;
-  closed?: () => void;
-}
-
 export class RemoteVaultModal extends StepModal {
   private readonly flow: RemoteVaultFlow;
 
-  constructor(
-    app: App,
-    host: RemoteVaultHost,
-    private readonly opts: RemoteVaultModalOptions = {},
-  ) {
+  constructor(app: App, host: RemoteVaultHost) {
     super(app);
     this.flow = new RemoteVaultFlow(app, host, this.steps);
     this.setTitle(
-      "create" in opts
-        ? "Create new vault"
-        : host.vaultLocked
-          ? "Unlock vault"
-          : host.connectedSpace
-            ? "Remote vault"
-            : "Choose remote vault",
+      host.vaultLocked
+        ? "Unlock vault"
+        : host.connectedSpace
+          ? "Remote vault"
+          : "Choose remote vault",
     );
   }
 
   onOpen(): void {
-    const { create } = this.opts;
-    if (create === undefined) this.flow.home();
-    else void this.flow.create(create, null);
-  }
-
-  onClose(): void {
-    super.onClose();
-    this.opts.closed?.();
+    this.flow.home();
   }
 }
 
