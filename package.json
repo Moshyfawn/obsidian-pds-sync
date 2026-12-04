@@ -1,6 +1,6 @@
 {
   "name": "obsidian-pds-sync",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Sync your Obsidian vault to an atproto PDS.",
   "keywords": [
     "atproto",
