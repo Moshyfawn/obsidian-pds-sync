@@ -359,33 +359,36 @@ export class PdsSyncSettingTab extends PluginSettingTab {
           plugin.client.isLoggedIn && plugin.connectedSpace !== "" && !plugin.vaultLocked,
         items: [
           {
-            name: "Change passphrase",
-            desc: "Sets the passphrase new devices unlock with. Nothing is re-uploaded.",
+            name: "End-to-end encryption",
+            render: (setting) => this.renderEndToEnd(setting),
+          },
+          {
+            name: "Encryption password",
+            desc: "Used to unlock this vault on a new device.",
             visible: encrypted,
-            render: (setting) => button(setting, "Change…", "passphrase"),
+            render: (setting) => button(setting, "Change", "password"),
           },
           {
             name: "Recovery key",
-            desc: "Issue a new recovery key. The old one stops working.",
+            desc: "Unlocks this vault if you forget the password.",
             visible: encrypted,
-            render: (setting) => button(setting, "Re-issue…", "recovery"),
+            render: (setting) => button(setting, "Create new", "recovery"),
           },
-          { name: "Change encryption", render: (setting) => this.renderChangeEncryption(setting) },
         ],
       },
     ];
   }
 
-  private renderChangeEncryption(setting: Setting): void {
+  private renderEndToEnd(setting: Setting): void {
     const on = this.plugin.settings.vaultCodec === "encrypting";
     setting
       .setDesc(
         on
-          ? "On: your PDS host can't read this vault. Turning it off re-uploads every file unencrypted."
-          : "Off: your PDS host can read this vault. Turning it on re-uploads every file encrypted.",
+          ? "On. Only your devices can read this vault."
+          : "Off. Your hosting provider can read this vault.",
       )
       .addButton((b) => {
-        b.setButtonText(on ? "Turn off…" : "Turn on…").onClick(() =>
+        b.setButtonText(on ? "Turn off" : "Turn on").onClick(() =>
           this.plugin.openEncryption(on ? "turnOff" : "turnOn"),
         );
         if (on) b.setDestructive();

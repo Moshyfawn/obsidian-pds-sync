@@ -24,7 +24,7 @@ import { LegacyUpgrade } from "./migration/upgrade";
 import { SpaceRemote, SpacesUnsupportedError, spaceOwner, vaultIdOf } from "./remote/space";
 import { vaultKeySecretId, writeSecret } from "./secrets";
 import { DEFAULT_SETTINGS, type PdsSyncSettings } from "./settings";
-import { type EncryptionAction, EncryptionModal } from "./ui/encryption";
+import { type EncryptionAction, openEncryption } from "./ui/encryption";
 import { Publishing } from "./ui/publishing";
 import { RemoteVaultModal, type VaultConnection } from "./ui/remoteVault";
 import { PdsSyncSettingTab } from "./ui/settingsTab";
@@ -268,7 +268,7 @@ export default class PdsSyncPlugin extends Plugin {
   }
 
   openEncryption(action: EncryptionAction): void {
-    new EncryptionModal(this.app, this.encryption, action).open();
+    openEncryption(this.app, this.encryption, action);
   }
 
   private async stopSync(): Promise<void> {

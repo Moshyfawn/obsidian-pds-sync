@@ -111,6 +111,7 @@ export class Steps {
     back: StepBack,
     label: string,
     commit: () => Promise<void>,
+    destructive = false,
   ): void {
     const el = this.page(description);
     const key = new Setting(el).setName("Recovery key").addButton((b) =>
@@ -127,9 +128,15 @@ export class Steps {
         button.setDisabled(!saved);
       }),
     );
-    const button = this.footer(el, back, label, async () => {
-      if (saved) await commit();
-    });
+    const button = this.footer(
+      el,
+      back,
+      label,
+      async () => {
+        if (saved) await commit();
+      },
+      destructive,
+    );
     button.setDisabled(true);
   }
 }
