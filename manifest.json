@@ -2,7 +2,7 @@
   "id": "pds-sync",
   "name": "PDS Sync",
   "version": "2.0.0",
-  "minAppVersion": "1.13.0",
+  "minAppVersion": "1.13.4",
   "description": "Sync your vault across devices through your atproto account, end-to-end encrypted, and publish chosen notes to the Atmosphere.",
   "author": "moshyfawn",
   "authorUrl": "https://moshyfawn.dev",

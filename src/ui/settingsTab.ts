@@ -1,32 +1,45 @@
 import {
   type App,
+  ButtonComponent,
   FuzzySuggestModal,
   PluginSettingTab,
   type Setting,
+  type SettingDefinitionGroup,
   type SettingDefinitionItem,
+  type SettingGroupItem,
   type TFolder,
 } from "obsidian";
 import type PdsSyncPlugin from "../main";
-import { vaultIdOf } from "../remote/space";
 import type { EncryptionAction } from "./encryption";
+import type { StatusState, StatusView } from "./statusBar";
+import { timeAgo } from "../util/time";
 import type { SyncMode } from "../vault/rules";
 
 const RULE_KEYS = new Set(["syncRules.mode", "syncRules.excludes"]);
 const TIMING_KEYS = new Set(["autoSync", "syncIntervalMinutes"]);
 const EXCLUDES = "syncRules.excludes";
 const INTERVAL = "syncIntervalMinutes";
+const HELP_URL = "https://tangled.org/moshyfawn.dev/obsidian-pds-sync";
 
-const SYNC_INTERVALS = Object.fromEntries(
-  [1, 5, 15, 30, 60].map((minutes) => [String(minutes), `${minutes} min`]),
-);
-
-const MODES: Record<SyncMode, string> = {
-  vault: "Whole vault",
-  folders: "Only chosen folders",
-  property: "Only notes with atproto_sync: true",
+const SYNC_INTERVALS: Record<string, string> = {
+  "1": "1 minute",
+  "5": "5 minutes",
+  "15": "15 minutes",
+  "30": "30 minutes",
+  "60": "1 hour",
 };
 
+const MODES: Record<SyncMode, string> = {
+  vault: "All files",
+  folders: "Only selected folders",
+  property: "Only notes with atproto_sync turned on",
+};
+
+const SYNC_NOW_STATES = new Set<StatusState>(["idle", "syncing", "error"]);
+
 export class PdsSyncSettingTab extends PluginSettingTab {
+  icon = "refresh-cw";
+
   constructor(
     app: App,
     private readonly plugin: PdsSyncPlugin,
@@ -36,14 +49,13 @@ export class PdsSyncSettingTab extends PluginSettingTab {
 
   getSettingDefinitions(): SettingDefinitionItem[] {
     return [
-      ...this.held(),
-      ...[...this.plugin.settingsSections].flatMap((section) => section()),
-      ...this.account(),
-      ...this.vaultSpace(),
-      ...this.whatToSync(),
+      ...this.banner(),
+      this.general(),
+      ...this.selectiveSync(),
       ...this.encryption(),
       ...this.publishing(),
-      ...this.advanced(),
+      this.advanced(),
+      ...[...this.plugin.settingsSections].flatMap((section) => section()),
     ];
   }
 
@@ -72,7 +84,7 @@ export class PdsSyncSettingTab extends PluginSettingTab {
     this.refreshDomState();
   }
 
-  private held(): SettingDefinitionItem[] {
+  private banner(): SettingDefinitionItem[] {
     const { hold } = this.plugin;
     if (!hold) return [];
     return [
@@ -80,7 +92,8 @@ export class PdsSyncSettingTab extends PluginSettingTab {
         type: "group",
         items: [
           {
-            name: hold.message,
+            name: capitalize(hold.label),
+            desc: hold.message,
             render: (setting) => {
               setting.addButton((b) =>
                 b
@@ -95,30 +108,31 @@ export class PdsSyncSettingTab extends PluginSettingTab {
     ];
   }
 
-  private account(): SettingDefinitionItem[] {
+  private general(): SettingDefinitionGroup {
+    return {
+      type: "group",
+      items: [...this.yourAccount(), this.remoteVault(), this.syncStatus()],
+    };
+  }
+
+  private yourAccount(): SettingGroupItem[] {
     const { client } = this.plugin;
     return [
       {
-        type: "group",
-        heading: "Account",
-        items: [
-          {
-            name: "Handle",
-            desc: "Your atproto handle or DID.",
-            visible: () => client.state !== "signedIn",
-            control: { type: "text", key: "identifier", placeholder: "you.bsky.social" },
-          },
-          { name: "Account", render: (setting) => this.renderAccount(setting) },
-        ],
+        name: "Handle",
+        desc: "Your Bluesky or other Atmosphere handle.",
+        visible: () => client.state !== "signedIn",
+        control: { type: "text", key: "identifier", placeholder: "alice.bsky.social" },
       },
+      { name: "Your account", render: (setting) => this.renderAccount(setting) },
     ];
   }
 
   private renderAccount(setting: Setting): void {
     const { client } = this.plugin;
-    const account = client.handle ?? client.did;
+    const { handle } = client;
     if (client.state === "signedIn") {
-      setting.setDesc(`Signed in as ${account}.`).addButton((b) =>
+      setting.setDesc(handle ? `Signed in as ${handle}.` : "Signed in.").addButton((b) =>
         b.setButtonText("Sign out").onClick(async () => {
           await this.plugin.signOut();
           this.update();
@@ -129,7 +143,7 @@ export class PdsSyncSettingTab extends PluginSettingTab {
     setting
       .setDesc(
         client.state === "expired"
-          ? `Session for ${account} expired. Sync is paused until you reconnect.`
+          ? `${handle ? `Session for ${handle}` : "Your session"} expired. Sync is paused until you reconnect.`
           : "Not signed in. Sign-in opens your browser.",
       )
       .addButton((b) =>
@@ -140,80 +154,101 @@ export class PdsSyncSettingTab extends PluginSettingTab {
       );
   }
 
-  private vaultSpace(): SettingDefinitionItem[] {
-    return [
-      {
-        type: "group",
-        heading: "Vault space",
-        items: [{ name: "Vault", render: (setting) => this.renderVaultSpace(setting) }],
-      },
-    ];
+  private remoteVault(): SettingGroupItem {
+    return {
+      name: "Remote vault",
+      visible: () => this.plugin.client.state !== "signedOut",
+      render: (setting) => this.renderRemoteVault(setting),
+    };
   }
 
-  private renderVaultSpace(setting: Setting): void {
-    const { client, settings } = this.plugin;
-    if (!client.isLoggedIn) {
-      setting.setDesc("Sign in to connect this vault.");
+  private renderRemoteVault(setting: Setting): void {
+    const { settings } = this.plugin;
+    const choose = () => this.plugin.openConnectVault();
+    if (!this.plugin.connectedSpace) {
+      setting
+        .setDesc("Not connected.")
+        .addButton((b) => b.setButtonText("Choose").setCta().onClick(choose));
       return;
     }
-    const space = this.plugin.connectedSpace;
-    if (!space) {
-      setting.setDesc("Connect to an existing vault, or create one.").addButton((b) =>
-        b
-          .setButtonText("Connect…")
-          .setCta()
-          .onClick(() => this.plugin.openConnectVault()),
-      );
-      return;
-    }
-    const encryption = settings.vaultCodec === "encrypting" ? "Encrypted" : "Not encrypted";
     if (this.plugin.vaultLocked) {
       setting
-        .setDesc(
-          `${settings.vaultName} · ${encryption} · enter the passphrase or recovery key to sync on this device.`,
-        )
-        .addButton((b) =>
-          b
-            .setButtonText("Unlock…")
-            .setCta()
-            .onClick(() => this.plugin.openConnectVault()),
-        );
+        .setDesc(`${settings.vaultName || "This vault"} is locked on this device.`)
+        .addButton((b) => b.setButtonText("Unlock").setCta().onClick(choose));
       return;
     }
+    const encryption =
+      settings.vaultCodec === "encrypting" ? "End-to-end encrypted" : "Not end-to-end encrypted";
     setting
-      .setDesc(`${settings.vaultName} · ${encryption} · ${vaultIdOf(space)}`)
-      .addButton((b) => b.setButtonText("Switch…").onClick(() => this.plugin.openConnectVault()));
+      .setDesc(`${settings.vaultName} · ${encryption}`)
+      .addButton((b) => b.setButtonText("Switch").onClick(choose));
   }
 
-  private whatToSync(): SettingDefinitionItem[] {
-    const rules = () => this.plugin.settings.syncRules;
+  private syncStatus(): SettingGroupItem {
+    const { plugin } = this;
+    return {
+      name: "Sync status",
+      visible: () => plugin.client.state !== "signedOut" && plugin.connectedSpace !== "",
+      render: (setting) => {
+        const syncNow = new ButtonComponent(setting.controlEl)
+          .setButtonText("Sync now")
+          .onClick(() => void plugin.runSync("manual"));
+        const refresh = () => {
+          const { state } = plugin.status;
+          setting.setDesc(statusText(plugin.status));
+          syncNow.buttonEl.toggle(SYNC_NOW_STATES.has(state));
+          syncNow.setDisabled(state === "syncing");
+        };
+        refresh();
+        const unsubscribe = plugin.onStatusChange(refresh);
+        const timer = window.setInterval(refresh, 60_000);
+        return () => {
+          unsubscribe();
+          window.clearInterval(timer);
+        };
+      },
+    };
+  }
+
+  private selectiveSync(): SettingDefinitionItem[] {
     return [
       {
         type: "group",
-        heading: "What to sync",
+        heading: "Selective sync",
         items: [
           {
-            name: "Sync",
-            desc: `Notes, canvases, bases and attachments all sync. ${this.app.vault.configDir}/ never does.`,
+            name: "Files to sync",
+            desc: `Your settings folder (${this.app.vault.configDir}) never syncs.`,
             control: { type: "dropdown", key: "syncRules.mode", options: MODES },
           },
         ],
       },
-      {
-        type: "list",
-        heading: "Folders",
-        visible: () => rules().mode === "folders",
-        emptyState: "Add a folder, or nothing syncs.",
-        items: rules().folders.map((folder) => ({ name: folder })),
-        onDelete: (index) => void this.editRules(() => rules().folders.splice(index, 1)),
-        addItem: {
-          name: "Add folder",
-          action: () =>
-            new FolderPicker(this.app, rules().folders, (folder) =>
-              this.editRules(() => rules().folders.push(folder.path)),
-            ).open(),
-        },
+      this.includedFolders(),
+      ...this.excludedFiles(),
+    ];
+  }
+
+  private includedFolders(): SettingDefinitionItem {
+    const rules = () => this.plugin.settings.syncRules;
+    return {
+      type: "list",
+      heading: "Included folders",
+      visible: () => rules().mode === "folders",
+      emptyState: "Nothing syncs until you add a folder.",
+      items: rules().folders.map((folder) => ({ name: folder })),
+      onDelete: (index) => void this.editRules(() => rules().folders.splice(index, 1)),
+      addItem: {
+        name: "Add folder",
+        action: () =>
+          new FolderPicker(this.app, rules().folders, (folder) =>
+            this.editRules(() => rules().folders.push(folder.path)),
+          ).open(),
       },
+    };
+  }
+
+  private excludedFiles(): SettingDefinitionItem[] {
+    return [
       {
         type: "group",
         items: [
@@ -285,40 +320,63 @@ export class PdsSyncSettingTab extends PluginSettingTab {
     return this.plugin.publishing.settingDefinitions(() => this.update());
   }
 
-  private advanced(): SettingDefinitionItem[] {
-    return [
-      {
-        type: "group",
-        heading: "Advanced",
-        items: [
-          {
-            name: "Auto-sync",
-            desc: "Sync on open, on resume, on an interval and shortly after edits.",
-            control: { type: "toggle", key: "autoSync" },
+  private advanced(): SettingDefinitionGroup {
+    return {
+      type: "group",
+      heading: "Advanced",
+      items: [
+        {
+          name: "Auto-sync",
+          desc: "Sync when you open Obsidian, return to it, and shortly after you edit.",
+          control: { type: "toggle", key: "autoSync" },
+        },
+        {
+          name: "Sync interval",
+          desc: "How often to check for changes from your other devices.",
+          visible: () => this.plugin.settings.autoSync,
+          control: { type: "dropdown", key: INTERVAL, options: SYNC_INTERVALS },
+        },
+        {
+          name: "Help",
+          desc: "Documentation and issue tracker.",
+          render: (setting) => {
+            setting.addButton((b) =>
+              b
+                .setButtonText("Open")
+                .onClick(() => setting.settingEl.win.open(HELP_URL, "_external")),
+            );
           },
-          {
-            name: "Interval",
-            desc: "How often to check for changes from other devices.",
-            visible: () => this.plugin.settings.autoSync,
-            control: { type: "dropdown", key: INTERVAL, options: SYNC_INTERVALS },
-          },
-          {
-            name: "Help & feedback",
-            desc: "Documentation, issues and source.",
-            render: (setting) => {
-              setting.addButton((b) =>
-                b
-                  .setButtonText("Open repository")
-                  .onClick(() =>
-                    window.open("https://tangled.org/moshyfawn.dev/obsidian-pds-sync", "_external"),
-                  ),
-              );
-            },
-          },
-        ],
-      },
-    ];
+        },
+      ],
+    };
   }
+}
+
+function statusText({ state, progress, error, hold, lastSynced }: StatusView): string {
+  switch (state) {
+    case "syncing":
+      return progress && progress.total > 0
+        ? `Syncing ${progress.done.toLocaleString()} / ${progress.total.toLocaleString()}`
+        : "Syncing…";
+    case "idle":
+      return lastSynced ? `Synced ${timeAgo(lastSynced)}` : "Not synced yet.";
+    case "error":
+      return `Sync failed: ${error}`;
+    case "reconnect":
+      return "Paused until you sign in again.";
+    case "locked":
+      return "Paused until you unlock this vault.";
+    case "held":
+      return hold ? `Paused: ${hold.label}.` : "Paused.";
+    case "unsupported":
+      return "Your hosting provider doesn't support spaces yet.";
+    case "off":
+      return "Not connected.";
+  }
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function stored(key: string, value: unknown): unknown {

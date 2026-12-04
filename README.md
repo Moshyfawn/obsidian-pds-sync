@@ -19,17 +19,17 @@ atproto_publish: true
 
 ## Requirements
 
-- Obsidian 1.13 or later.
+- Obsidian 1.13.4 or later.
 - An atproto account on a PDS with personal spaces, such as an account hosted by Bluesky.
 
 ## Getting started
 
 1. **Install.** Download `main.js` and `manifest.json` from the [latest release](https://github.com/Moshyfawn/obsidian-pds-sync/releases), put them in `<vault>/.obsidian/plugins/pds-sync/`, and enable **PDS Sync** in **Settings → Community plugins**.
 2. **Sign in.** In **Settings → PDS Sync**, enter your handle and choose **Sign in**. Your browser opens, then returns you to Obsidian.
-3. **Connect the vault.** Choose **Connect vault**, create a new vault, set a passphrase and save the recovery key.
-4. **Add another device.** Install and sign in there, choose **Connect vault**, pick the same vault and enter your passphrase once.
+3. **Connect the vault.** Next to **Remote vault**, select **Choose**, create a new vault, set a passphrase and save the recovery key.
+4. **Add another device.** Install and sign in there, select **Choose** next to **Remote vault**, pick the same vault and enter your passphrase once.
 
-Sync then runs on its own: when Obsidian opens, shortly after you edit, and every few minutes. **Sync now** is in the command palette and the status bar.
+Sync then runs on its own: when Obsidian opens, shortly after you edit, and every few minutes. **Sync now** is in the command palette, the status bar and **Settings → PDS Sync**.
 
 > **Keep your recovery key.** Without it or your passphrase, nobody can decrypt your vault.
 

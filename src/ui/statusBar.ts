@@ -20,6 +20,7 @@ export interface StatusView {
   rateLimitedUntil: Date | null;
   error: string;
   hold: SyncHold | null;
+  lastSynced: Date | null;
 }
 
 export interface SyncHold {
@@ -49,8 +50,8 @@ const ICONS: Record<StatusState, string> = {
 
 const count = (n: number) => n.toLocaleString();
 
-export class SyncStatusBar {
-  private readonly view: StatusView = {
+export function initialStatus(): StatusView {
+  return {
     state: "off",
     progress: null,
     conflicts: [],
@@ -59,7 +60,12 @@ export class SyncStatusBar {
     rateLimitedUntil: null,
     error: "",
     hold: null,
+    lastSynced: null,
   };
+}
+
+export class SyncStatusBar {
+  private readonly view = initialStatus();
 
   constructor(
     private readonly el: HTMLElement,

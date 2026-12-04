@@ -29,7 +29,13 @@ import { type EncryptionAction, EncryptionModal } from "./ui/encryption";
 import { Publishing } from "./ui/publishing";
 import { PdsSyncSettingTab } from "./ui/settingsTab";
 import { SignInModal } from "./ui/signIn";
-import { type StatusState, type StatusView, type SyncHold, SyncStatusBar } from "./ui/statusBar";
+import {
+  initialStatus,
+  type StatusState,
+  type StatusView,
+  type SyncHold,
+  SyncStatusBar,
+} from "./ui/statusBar";
 import { excludedBy } from "./vault/rules";
 import { ObsidianVault } from "./vault/obsidian";
 import { VaultEncryption } from "./vaultEncryption";
@@ -54,6 +60,8 @@ export default class PdsSyncPlugin extends Plugin {
   private vault!: ObsidianVault;
   publishing!: Publishing;
   hold: SyncHold | null = null;
+  readonly status = initialStatus();
+  private readonly statusListeners = new Set<() => void>();
   private sync: VaultSync | null = null;
   private reconnectNotice: Notice | null = null;
   private settingTab?: PdsSyncSettingTab;
@@ -73,7 +81,7 @@ export default class PdsSyncPlugin extends Plugin {
     this.client = new AtpClient(this.storageName());
     this.register(this.client.onStateChange((state) => this.onSessionChange(state)));
     this.register(
-      this.client.onRateLimit((until) => this.statusBar?.update({ rateLimitedUntil: until })),
+      this.client.onRateLimit((until) => this.updateStatus({ rateLimitedUntil: until })),
     );
     this.encryption = new VaultEncryption({
       app: this.app,
@@ -531,6 +539,7 @@ export default class PdsSyncPlugin extends Plugin {
     }
     this.setStatus("idle", {
       progress: null,
+      lastSynced: new Date(),
       tooLarge: status.tooLarge,
       unreadable: status.unreadable,
       error: "",
@@ -547,12 +556,23 @@ export default class PdsSyncPlugin extends Plugin {
   private setStatus(state: StatusState, details: Partial<StatusView> = {}): void {
     if (this.hold) state = "held";
     else if (this.client.state === "expired") state = "reconnect";
-    this.statusBar?.update({ ...details, state, hold: this.hold });
+    this.updateStatus({ ...details, state, hold: this.hold });
+  }
+
+  private updateStatus(patch: Partial<StatusView>): void {
+    Object.assign(this.status, patch);
+    this.statusBar?.update(this.status);
+    for (const listener of this.statusListeners) listener();
+  }
+
+  onStatusChange(listener: () => void): () => void {
+    this.statusListeners.add(listener);
+    return () => this.statusListeners.delete(listener);
   }
 
   private async refreshConflicts(): Promise<void> {
     const files = await this.vault.list();
-    this.statusBar?.update({ conflicts: files.map((f) => f.path).filter(isConflictCopy) });
+    this.updateStatus({ conflicts: files.map((f) => f.path).filter(isConflictCopy) });
   }
 
   applyAutoSyncTiming(): void {

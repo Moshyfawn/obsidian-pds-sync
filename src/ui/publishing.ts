@@ -346,7 +346,7 @@ export class Publishing {
     if (settings.publicationUri) {
       options.set(settings.publicationUri, {
         uri: settings.publicationUri,
-        name: settings.publicationName || settings.publicationUri,
+        name: settings.publicationName || settings.publicationUrl || "Untitled publication",
         url: settings.publicationUrl,
         leaflet: settings.publicationLeaflet,
       });
