@@ -28,6 +28,8 @@ jobs:
           no-cache: true
       - name: Check tag matches manifest version
         run: test "$(jq -r .version manifest.json)" = "$GITHUB_REF_NAME"
+      - name: Check versions.json maps the tag to minAppVersion
+        run: test "$(jq -r --arg v "$GITHUB_REF_NAME" '.[$v]' versions.json)" = "$(jq -r .minAppVersion manifest.json)"
       - run: bun ci
       - run: bun run test
       - run: bun run build
