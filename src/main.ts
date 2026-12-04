@@ -117,7 +117,7 @@ export default class PdsSyncPlugin extends Plugin {
 
     this.addCommand({
       id: "connect",
-      name: "Connect to PDS (sign in)",
+      name: "Sign in",
       callback: () => void this.connect(),
     });
     this.addCommand({
@@ -286,7 +286,7 @@ export default class PdsSyncPlugin extends Plugin {
   openConnectVault(): void {
     if (this.hold) return this.hold.run();
     if (!this.client.isLoggedIn) {
-      new Notice("PDS Sync: sign in from the PDS Sync settings first.");
+      new Notice("Sign in first, in Settings → PDS Sync.");
       return;
     }
     const locked = this.vaultLocked;
@@ -389,34 +389,49 @@ export default class PdsSyncPlugin extends Plugin {
     }
     if (this.client.isLoggedIn) return true;
     if (!silent && this.client.state === "signedOut") {
-      new Notice("PDS Sync: sign in from the PDS Sync settings.");
+      new Notice("PDS Sync: sign in in Settings → PDS Sync to sync.");
     }
     return false;
   }
 
+  get accountHandle(): string | null {
+    const handle = this.client.handle ?? this.settings.identifier.trim().replace(/^@/, "");
+    return handle && !handle.startsWith("did:") ? handle : null;
+  }
+
   async connect(publishing = this.settings.publishing, extraScopes: string[] = []): Promise<void> {
+    const url = await this.signInUrl(publishing, extraScopes);
+    if (!url) return;
+    if (Platform.isMobile) {
+      new SignInModal(this.app, url).open();
+    } else {
+      window.open(url, "_external");
+      new Notice("Continue in your browser to sign in…");
+    }
+  }
+
+  async signInUrl(
+    publishing = this.settings.publishing,
+    extraScopes: string[] = [],
+  ): Promise<string | null> {
     const identifier =
       this.settings.identifier.trim() ||
       this.client.handle ||
       this.client.did ||
       this.settings.oauthDid;
     if (!identifier) {
-      new Notice("PDS Sync: enter your handle in settings first.");
-      return;
+      new Notice("Enter your handle in Settings → PDS Sync first.");
+      return null;
     }
     try {
       const url = await this.client.authorize(
         identifier,
         [scopeFor({ publishing }), ...extraScopes].join(" "),
       );
-      if (Platform.isMobile) {
-        new SignInModal(this.app, url.toString()).open();
-      } else {
-        window.open(url.toString(), "_external");
-        new Notice("PDS Sync: continue signing in in your browser…");
-      }
+      return url.toString();
     } catch (err) {
-      new Notice(`PDS Sync: ${errorMessage(err)}`);
+      new Notice(`Sign-in failed: ${errorMessage(err)}`);
+      return null;
     }
   }
 
@@ -435,27 +450,29 @@ export default class PdsSyncPlugin extends Plugin {
     try {
       const outcome = await this.client.finishAuthorization(search);
       if (outcome.status === "cancelled") {
-        new Notice("PDS Sync: sign-in cancelled.");
+        new Notice("Sign-in cancelled.");
         return;
       }
       const { did } = outcome;
       const previous = this.settings.oauthDid;
       this.settings.oauthDid = did;
       await this.saveSettings();
+      const handle = this.accountHandle;
       if (previous && previous !== did) {
+        console.warn("[pds-sync] signed in as", did, "but this vault was synced under", previous);
         await this.disconnectVault();
-        new Notice(
-          `PDS Sync: signed in as ${did}, but this vault was synced under ${previous}. Connect a vault for this account in settings.`,
-          10_000,
-        );
+        const account = handle
+          ? `Signed in as @${handle}, a different account than this vault used.`
+          : "Signed in to a different account than this vault used.";
+        new Notice(`${account} Choose a remote vault in Settings → PDS Sync.`, 10_000);
       } else {
-        new Notice(`PDS Sync: connected as ${this.client.handle ?? did}`);
+        new Notice(handle ? `Signed in as @${handle}.` : "Signed in.");
       }
       this.publishing.refresh();
       this.settingTab?.update();
       for (const listener of this.authorizedListeners) listener();
     } catch (err) {
-      new Notice(`PDS Sync: sign-in failed - ${errorMessage(err)}`);
+      new Notice(`Sign-in failed: ${errorMessage(err)}`);
     }
   }
 
@@ -469,15 +486,11 @@ export default class PdsSyncPlugin extends Plugin {
       return;
     }
     if (this.reconnectNotice) return;
-    const body = createFragment((f) => {
-      f.createDiv({
-        text: "PDS Sync: your session expired. Sync is paused; local changes are kept until you reconnect.",
-      });
-      f.createEl("button", { text: "Reconnect", cls: "mod-cta" }, (b) =>
-        b.addEventListener("click", () => void this.connect()),
-      );
-    });
-    this.reconnectNotice = new Notice(body, 0);
+    const handle = this.accountHandle;
+    this.reconnectNotice = new Notice(
+      `PDS Sync: signed out${handle ? ` of @${handle}` : ""}. Your changes are kept. Sign in again in Settings → PDS Sync.`,
+      0,
+    );
   }
 
   async runSync(reason: SyncReason, quiet = false): Promise<SyncOutcome> {

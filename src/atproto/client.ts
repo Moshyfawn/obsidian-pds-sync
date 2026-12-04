@@ -81,7 +81,7 @@ export class XrpcError extends Error {
 
 export class SessionExpiredError extends Error {
   constructor() {
-    super("Session expired - reconnect to resume syncing.");
+    super("Signed out. Sign in again to keep syncing.");
     this.name = "SessionExpiredError";
   }
 }
@@ -162,6 +162,11 @@ export class AtpClient {
     return this.agent?.session.info.aud ?? null;
   }
 
+  get accountUrl(): string | null {
+    const issuer = this.agent?.session.info.server.issuer;
+    return issuer ? new URL("/account", issuer).toString() : null;
+  }
+
   get grantedScope(): string {
     return this.agent?.session.token.scope ?? "";
   }
@@ -191,7 +196,8 @@ export class AtpClient {
       return;
     }
     if (agent.sub !== did) {
-      throw new Error(`stored session is for ${agent.sub}, not ${did} - sign in again`);
+      console.warn("[pds-sync] stored session is for", agent.sub, "not", did);
+      throw new Error("Sign in again.");
     }
     this.attach(agent);
     try {
@@ -480,7 +486,7 @@ export class AtpClient {
   private ctx(): { rpc: Raw; did: string } {
     if (this.#state === "expired") throw new SessionExpiredError();
     if (!this.rpc || !this.#did) {
-      throw new Error("Not connected - sign in from PDS Sync settings.");
+      throw new Error("Not signed in.");
     }
     return { rpc: this.rpc, did: this.#did };
   }

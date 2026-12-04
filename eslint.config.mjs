@@ -12,7 +12,17 @@ export default defineConfig([
     rules: {
       "obsidianmd/ui/sentence-case": [
         "error",
-        { brands: [...DEFAULT_BRANDS, "PDS Sync", "Atmosphere", "Bluesky", "Leaflet", "Sequoia"] },
+        {
+          brands: [
+            ...DEFAULT_BRANDS,
+            "PDS Sync",
+            "Settings → PDS Sync",
+            "Atmosphere",
+            "Bluesky",
+            "Leaflet",
+            "Sequoia",
+          ],
+        },
       ],
     },
   },

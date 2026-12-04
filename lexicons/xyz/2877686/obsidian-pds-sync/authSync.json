@@ -5,7 +5,7 @@
     "main": {
       "type": "permission-set",
       "title": "Sync Obsidian vaults",
-      "detail": "Create your Obsidian vault spaces and read and write the notes inside them.",
+      "detail": "Store your Obsidian vaults privately in your account and sync their files.",
       "permissions": [
         {
           "type": "permission",

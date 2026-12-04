@@ -2,6 +2,7 @@ import {
   type App,
   ButtonComponent,
   FuzzySuggestModal,
+  Platform,
   PluginSettingTab,
   type Setting,
   type SettingDefinitionGroup,
@@ -39,6 +40,7 @@ const SYNC_NOW_STATES = new Set<StatusState>(["idle", "syncing", "error"]);
 
 export class PdsSyncSettingTab extends PluginSettingTab {
   icon = "refresh-cw";
+  private signInUrl: string | null = null;
 
   constructor(
     app: App,
@@ -57,6 +59,11 @@ export class PdsSyncSettingTab extends PluginSettingTab {
       this.advanced(),
       ...[...this.plugin.settingsSections].flatMap((section) => section()),
     ];
+  }
+
+  hide(): void {
+    this.signInUrl = null;
+    super.hide();
   }
 
   getControlValue(key: string): unknown {
@@ -125,7 +132,7 @@ export class PdsSyncSettingTab extends PluginSettingTab {
       {
         name: "Handle",
         desc: "Your Bluesky or other Atmosphere handle.",
-        visible: () => client.state !== "signedIn",
+        visible: () => client.state === "signedOut" && !this.signInUrl,
         control: { type: "text", key: "identifier", placeholder: "alice.bsky.social" },
       },
       { name: "Your account", render: (setting) => this.renderAccount(setting) },
@@ -133,29 +140,59 @@ export class PdsSyncSettingTab extends PluginSettingTab {
   }
 
   private renderAccount(setting: Setting): void {
-    const { client } = this.plugin;
-    const { handle } = client;
+    const { plugin } = this;
+    const { client } = plugin;
+    const handle = plugin.accountHandle;
     if (client.state === "signedIn") {
-      setting.setDesc(handle ? `Signed in as ${handle}.` : "Signed in.").addButton((b) =>
+      const { accountUrl } = client;
+      setting.setDesc(handle ? `Signed in as @${handle}` : "Signed in");
+      if (accountUrl)
+        setting.addButton((b) =>
+          b
+            .setButtonText("Manage")
+            .onClick(() => setting.settingEl.win.open(accountUrl, "_external")),
+        );
+      setting.addButton((b) =>
         b.setButtonText("Sign out").onClick(async () => {
-          await this.plugin.signOut();
+          await plugin.signOut();
           this.update();
         }),
+      );
+      return;
+    }
+    const url = this.signInUrl;
+    if (url) {
+      setting.setDesc("Continue in your browser.").addButton((b) =>
+        b
+          .setButtonText("Open sign-in page")
+          .setCta()
+          .onClick(() => {
+            setting.settingEl.win.open(url);
+            this.signInUrl = null;
+            this.update();
+          }),
       );
       return;
     }
     setting
       .setDesc(
         client.state === "expired"
-          ? `${handle ? `Session for ${handle}` : "Your session"} expired. Sync is paused until you reconnect.`
-          : "Not signed in. Sign-in opens your browser.",
+          ? `Signed out${handle ? ` of @${handle}` : ""}. Your changes are kept until you sign in again.`
+          : "Not signed in.",
       )
       .addButton((b) =>
         b
-          .setButtonText(client.state === "expired" ? "Reconnect" : "Sign in")
+          .setButtonText("Sign in")
           .setCta()
-          .onClick(() => void this.plugin.connect()),
+          .onClick(() => void this.signIn()),
       );
+  }
+
+  // iOS only opens the browser from a tap, and the authorize URL needs a round trip first, so phones get a second tap.
+  private async signIn(): Promise<void> {
+    if (!Platform.isMobile) return this.plugin.connect();
+    this.signInUrl = await this.plugin.signInUrl();
+    this.update();
   }
 
   private remoteVault(): SettingGroupItem {

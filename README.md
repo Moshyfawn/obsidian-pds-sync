@@ -1,9 +1,9 @@
 # PDS Sync
 
-Sync your Obsidian vault across devices through your [atproto](https://atproto.com) account, end-to-end encrypted. Publish the notes you choose to the Atmosphere with [standard.site](https://standard.site).
+Sync your Obsidian vault across devices through your [Atmosphere](https://atproto.com) account, end-to-end encrypted. Publish the notes you choose to the Atmosphere with [standard.site](https://standard.site).
 
-- **Yours.** The vault lives in a private space in your atproto account, with nothing in between.
-- **Encrypted.** Notes, attachments, file names and folders are encrypted on your device. Your PDS host sees only ciphertext.
+- **Yours.** The vault lives privately in your Atmosphere account, with nothing in between.
+- **Encrypted.** Notes, attachments, file names and folders are encrypted on your device. Your hosting provider sees only ciphertext.
 - **Whole vault.** Notes, canvases, bases and attachments sync both ways, on desktop and mobile.
 - **No lost edits.** Edits to different parts of a note merge. Overlapping edits keep both versions as a conflicted copy.
 - **Optional publishing.** Tick one property and the note appears in your Leaflet, pckt or Sequoia publication. Comments, private links and other frontmatter stay private.
@@ -20,12 +20,12 @@ atproto_publish: true
 ## Requirements
 
 - Obsidian 1.13.4 or later.
-- An atproto account on a PDS with personal spaces, such as an account hosted by Bluesky.
+- An Atmosphere account whose hosting provider supports personal spaces, such as an account hosted by Bluesky.
 
 ## Getting started
 
 1. **Install.** Download `main.js` and `manifest.json` from the [latest release](https://github.com/Moshyfawn/obsidian-pds-sync/releases), put them in `<vault>/.obsidian/plugins/pds-sync/`, and enable **PDS Sync** in **Settings → Community plugins**.
-2. **Sign in.** In **Settings → PDS Sync**, enter your handle and choose **Sign in**. Your browser opens, then returns you to Obsidian.
+2. **Sign in.** In **Settings → PDS Sync**, enter your Bluesky or other Atmosphere handle and select **Sign in**. Your browser opens, then returns you to Obsidian. On a phone, select **Open sign-in page** first.
 3. **Connect the vault.** Next to **Remote vault**, select **Choose**, create a new vault, set a passphrase and save the recovery key.
 4. **Add another device.** Install and sign in there, select **Choose** next to **Remote vault**, pick the same vault and enter your passphrase once.
 
