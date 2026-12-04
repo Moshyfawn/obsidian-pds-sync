@@ -6,14 +6,14 @@ import { MemoryVault } from "../vault/memory";
 import { createSyncEngine } from "./engine";
 
 export function simulatedDevice(
-	remote: Remote,
-	deviceName: string,
-	codec: Codec = new PlainCodec(),
-	rules?: (path: string, data: Uint8Array) => boolean,
-	configDir?: string,
+  remote: Remote,
+  deviceName: string,
+  codec: Codec = new PlainCodec(),
+  rules?: (path: string, data: Uint8Array) => boolean,
+  configDir?: string,
 ) {
-	const vault = new MemoryVault(rules, configDir);
-	const index = new MemoryIndexStore();
-	const engine = createSyncEngine({ vault, remote, index, codec }, { deviceName });
-	return { vault, index, engine };
+  const vault = new MemoryVault(rules, configDir);
+  const index = new MemoryIndexStore();
+  const engine = createSyncEngine({ vault, remote, index, codec }, { deviceName });
+  return { vault, index, engine };
 }

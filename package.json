@@ -2,9 +2,16 @@
   "name": "obsidian-pds-sync",
   "version": "2.0.0",
   "description": "Sync your Obsidian vault to an atproto PDS.",
+  "keywords": [
+    "atproto",
+    "obsidian",
+    "pds",
+    "standard.site",
+    "sync"
+  ],
+  "license": "MIT",
   "type": "module",
   "main": "main.js",
-  "packageManager": "bun@1.4.5",
   "scripts": {
     "dev": "bun esbuild.config.mjs",
     "build": "tsc -noEmit -skipLibCheck && bun esbuild.config.mjs production",
@@ -16,14 +23,6 @@
     "audit": "bun audit --prod --audit-level=high",
     "test:contract": "bun test contract"
   },
-  "keywords": [
-    "obsidian",
-    "atproto",
-    "pds",
-    "standard.site",
-    "sync"
-  ],
-  "license": "MIT",
   "dependencies": {
     "@atcute/client": "5.1.2",
     "@atcute/identity-resolver": "2.0.2",
@@ -50,5 +49,6 @@
     "eslint-plugin-n": "17.24.0",
     "moment": "2.31.0"
   },
+  "packageManager": "bun@1.4.5",
   "trustedDependencies": []
 }
