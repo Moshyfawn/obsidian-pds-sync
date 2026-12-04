@@ -7,7 +7,7 @@ export class RepairPublicationModal extends Modal {
   constructor(
     app: App,
     private readonly name: string,
-    private readonly repair: () => Promise<PublicationOption>,
+    private readonly repair: () => Promise<PublicationOption | null>,
   ) {
     super(app);
   }
@@ -54,26 +54,34 @@ export class RepairPublicationModal extends Modal {
       );
   }
 
-  private done(publication: PublicationOption): void {
+  private done(publication: PublicationOption | null): void {
     const el = this.contentEl;
     el.empty();
+    if (!publication) {
+      el.createEl("p", { text: `${this.name} is already repaired.` });
+      this.closeButton(new Setting(el));
+      return;
+    }
     const wellKnown = wellKnownUrl(publication.url) ?? "/.well-known/site.standard.publication";
     el.createEl("p", {
       text: `${publication.name} is repaired. If your site has a verification file at ${wellKnown}, change it to return exactly this address:`,
     });
     el.createEl("pre").createEl("code", { text: publication.uri });
-    new Setting(el)
-      .addButton((b) =>
-        b.setButtonText("Copy").onClick(async () => {
-          await navigator.clipboard.writeText(publication.uri);
-          new Notice("Address copied.");
-        }),
-      )
-      .addButton((b) =>
-        b
-          .setButtonText("Done")
-          .setCta()
-          .onClick(() => this.close()),
-      );
+    const buttons = new Setting(el).addButton((b) =>
+      b.setButtonText("Copy").onClick(async () => {
+        await navigator.clipboard.writeText(publication.uri);
+        new Notice("Address copied.");
+      }),
+    );
+    this.closeButton(buttons);
+  }
+
+  private closeButton(setting: Setting): void {
+    setting.addButton((b) =>
+      b
+        .setButtonText("Done")
+        .setCta()
+        .onClick(() => this.close()),
+    );
   }
 }

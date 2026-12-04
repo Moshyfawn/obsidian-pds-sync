@@ -38,6 +38,7 @@ export interface PublishingHost extends Plugin {
   settings: PdsSyncSettings;
   client: AtpClient;
   saveSettings(): Promise<void>;
+  refreshSettings(): void;
   signInRequest(publishing: boolean): SignInRequest | null;
   signInLink(request: () => SignInRequest | null): SignInLink;
 }
@@ -145,17 +146,20 @@ export class Publishing {
     }
   }
 
-  private openRepair(redisplay?: () => void): void {
+  private openRepair(): void {
     const name = this.host.settings.publicationName || "This publication";
     new RepairPublicationModal(this.host.app, name, async () => {
-      const repaired = await this.repair();
-      redisplay?.();
-      return repaired;
+      try {
+        return await this.repair();
+      } finally {
+        this.host.refreshSettings();
+      }
     }).open();
   }
 
-  private async repair(): Promise<PublicationOption> {
+  private async repair(): Promise<PublicationOption | null> {
     const { settings, client } = this.host;
+    if (!needsRepair(settings.publicationUri, client.did)) return null;
     this.repairing = true;
     this.dispose();
     try {
@@ -322,9 +326,7 @@ export class Publishing {
               grantsPublishing(client.grantedScope) &&
               needsRepair(settings.publicationUri, client.did),
             render: (setting) => {
-              setting.addButton((b) =>
-                b.setButtonText("Repair").onClick(() => this.openRepair(redisplay)),
-              );
+              setting.addButton((b) => b.setButtonText("Repair").onClick(() => this.openRepair()));
             },
           },
           {
