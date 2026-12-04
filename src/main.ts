@@ -69,6 +69,7 @@ export default class PdsSyncPlugin extends Plugin {
   private statusBar?: SyncStatusBar;
   private autoSync!: AutoSync;
   private reportedTooLarge = "";
+  private reportedUnreadable = "";
   private rescanEpoch = 0;
   private encryption!: VaultEncryption;
   private readonly syncSteps = new Set<SyncStep>();
@@ -113,7 +114,7 @@ export default class PdsSyncPlugin extends Plugin {
 
     await this.ensureLogin(true);
 
-    this.addRibbonIcon("refresh-cw", "Sync now", () => void this.runSync("manual"));
+    this.addRibbonIcon("refresh-cw", "Sync vault now", () => void this.runSync("manual"));
 
     this.addCommand({
       id: "connect",
@@ -253,6 +254,7 @@ export default class PdsSyncPlugin extends Plugin {
     void this.sync?.engine.dispose();
     this.sync = null;
     this.reportedTooLarge = "";
+    this.reportedUnreadable = "";
     if (!space) return;
     const codec = this.encryption.codecFor(space);
     if (!codec) return;
@@ -305,7 +307,7 @@ export default class PdsSyncPlugin extends Plugin {
     this.refreshEngine(true);
     this.setStatus(this.restingStatus());
     this.settingTab?.update();
-    new Notice(`PDS Sync: connected to ${name}.`);
+    new Notice(`Connected to ${name}.`);
     void this.runSync("manual");
   }
 
@@ -495,7 +497,8 @@ export default class PdsSyncPlugin extends Plugin {
 
   async runSync(reason: SyncReason, quiet = false): Promise<SyncOutcome> {
     if (this.hold) {
-      if (!quiet) new Notice(`PDS Sync: ${this.hold.message}`);
+      const action = this.hold.action.charAt(0).toLowerCase() + this.hold.action.slice(1);
+      if (!quiet) new Notice(`Sync is paused until you ${action} in Settings → PDS Sync.`);
       return "paused";
     }
     if (!(await this.ensureLogin(quiet))) {
@@ -514,17 +517,14 @@ export default class PdsSyncPlugin extends Plugin {
       if (!quiet)
         new Notice(
           this.vaultLocked
-            ? "PDS Sync: unlock this vault in PDS Sync settings first."
-            : "PDS Sync: connect a vault in PDS Sync settings first.",
+            ? "Unlock this vault in Settings → PDS Sync."
+            : "Choose a remote vault in Settings → PDS Sync.",
         );
       return "paused";
     }
     if (spaceOwner(sync.space) !== this.client.did) {
       this.setStatus("error");
-      if (!quiet)
-        new Notice(
-          "PDS Sync: this vault's space belongs to another account. Connect a vault in settings.",
-        );
+      if (!quiet) new Notice("Choose a remote vault for this account in Settings → PDS Sync.");
       return "paused";
     }
     const rescan = this.settings.rescanPending;
@@ -536,7 +536,7 @@ export default class PdsSyncPlugin extends Plugin {
         this.settings.rescanPending = false;
         await this.saveSettings();
       }
-      if (!quiet) new Notice("PDS Sync: vault synced.");
+      if (!quiet) new Notice("Synced.");
       return "synced";
     } catch (err) {
       return this.syncFailed(err, quiet);
@@ -546,11 +546,11 @@ export default class PdsSyncPlugin extends Plugin {
   private syncFailed(err: unknown, quiet: boolean): SyncOutcome {
     if (err instanceof SessionExpiredError) return "paused";
     if (err instanceof SpacesUnsupportedError) {
-      if (!quiet) new Notice(`PDS Sync: ${err.message}`, 10_000);
+      if (!quiet) new Notice(err.message, 10_000);
       return "paused";
     }
     console.error("[pds-sync] sync failed:", err);
-    if (!quiet) new Notice(`PDS Sync: sync failed - ${errorMessage(err)}`);
+    if (!quiet) new Notice(`Sync failed: ${errorMessage(err)}`);
     return "failed";
   }
 
@@ -581,9 +581,19 @@ export default class PdsSyncPlugin extends Plugin {
     this.encryption.synced(status.otherMode);
     const tooLarge = status.tooLarge.join("\n");
     if (tooLarge && tooLarge !== this.reportedTooLarge) {
-      new Notice(`PDS Sync: not synced, too large:\n${tooLarge}`, 10_000);
+      const [first, ...rest] = status.tooLarge;
+      new Notice(
+        rest.length === 0
+          ? `PDS Sync: ${first} is too large to sync.`
+          : `PDS Sync: ${status.tooLarge.length} files are too large to sync and are listed in Settings → PDS Sync → Sync issues.`,
+        10_000,
+      );
     }
     this.reportedTooLarge = tooLarge;
+    const unreadable = JSON.stringify(status.unreadable);
+    if (status.unreadable.length > 0 && unreadable !== this.reportedUnreadable)
+      console.warn("[pds-sync] couldn't read these records:", status.unreadable);
+    this.reportedUnreadable = unreadable;
   }
 
   private setStatus(state: StatusState, details: Partial<StatusView> = {}): void {

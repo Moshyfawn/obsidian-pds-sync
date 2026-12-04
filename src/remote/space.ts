@@ -11,7 +11,7 @@ const NO_REV = "";
 
 export class SpacesUnsupportedError extends Error {
   constructor() {
-    super("Your PDS doesn't support spaces yet.");
+    super("Your hosting provider doesn't support spaces yet.");
     this.name = "SpacesUnsupportedError";
   }
 }

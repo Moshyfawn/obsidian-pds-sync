@@ -682,11 +682,8 @@ async function remoteVersion(
 }
 
 class UnreadableRecord extends Error {
-  constructor(
-    readonly rkey: string,
-    cause: unknown,
-  ) {
-    super(`Couldn't read record ${rkey}`, { cause });
+  constructor(rkey: string, error: unknown) {
+    super("Couldn't read a file", { cause: { rkey, error } });
   }
 }
 

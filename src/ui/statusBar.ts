@@ -50,6 +50,20 @@ const ICONS: Record<StatusState, string> = {
 
 const count = (n: number) => n.toLocaleString();
 
+export function plural(n: number, one: string, many: string): string {
+  return `${count(n)} ${n === 1 ? one : many}`;
+}
+
+export function issueSummary({ conflicts, tooLarge, unreadable }: StatusView): string {
+  const skipped = tooLarge.length + unreadable.length;
+  return [
+    conflicts.length > 0 ? plural(conflicts.length, "conflicted copy", "conflicted copies") : "",
+    skipped > 0 ? plural(skipped, "skipped file", "skipped files") : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
 export function initialStatus(): StatusView {
   return {
     state: "off",
@@ -81,8 +95,8 @@ export class SyncStatusBar {
     const progress = this.progressText();
     const parts = [
       state === "syncing" ? progress : state === "held" ? `PDS Sync: ${this.headline()}` : "",
-      this.rateLimited() ? `rate limited until ${this.resumeTime()}` : "",
-      conflicts.length > 0 ? `${count(conflicts.length)} conflicts` : "",
+      this.rateLimited() ? `paused until ${this.resumeTime()}` : "",
+      conflicts.length > 0 ? plural(conflicts.length, "conflicted copy", "conflicted copies") : "",
     ];
     this.el.empty();
     setIcon(this.el.createSpan(), ICONS[state]);
@@ -113,24 +127,24 @@ export class SyncStatusBar {
   private headline(): string {
     const { state, error } = this.view;
     if (this.rateLimited())
-      return `your PDS is limiting how fast sync can write - resuming at ${this.resumeTime()}`;
+      return `Your hosting provider is limiting uploads. Resuming at ${this.resumeTime()}.`;
     switch (state) {
       case "off":
-        return "not connected";
+        return "Not connected";
       case "idle":
-        return "synced";
+        return "Synced";
       case "syncing":
-        return this.progressText() ? `syncing ${this.progressText()}` : "syncing…";
+        return this.progressText() ? `Syncing ${this.progressText()}` : "Syncing…";
       case "error":
-        return `sync failed, retrying - ${error}`;
+        return `Sync failed, retrying: ${error}`;
       case "reconnect":
-        return "session expired - sync is paused, local changes are kept";
+        return "Paused until you sign in again";
       case "locked":
-        return "vault locked";
+        return "Locked on this device";
       case "unsupported":
-        return "your PDS doesn't support spaces yet";
+        return "Your hosting provider doesn't support spaces yet";
       case "held":
-        return this.view.hold?.label ?? "paused";
+        return this.view.hold?.label ?? "Paused";
     }
   }
 
@@ -141,7 +155,7 @@ export class SyncStatusBar {
     if (state === "reconnect") {
       menu.addItem((item) =>
         item
-          .setTitle("Reconnect")
+          .setTitle("Sign in")
           .setIcon("log-in")
           .onClick(() => this.actions.reconnect()),
       );
@@ -156,7 +170,7 @@ export class SyncStatusBar {
     } else if (state === "locked") {
       menu.addItem((item) =>
         item
-          .setTitle("Unlock…")
+          .setTitle("Unlock vault…")
           .setIcon("lock-open")
           .onClick(() => this.actions.unlock()),
       );
@@ -172,7 +186,7 @@ export class SyncStatusBar {
     for (const path of conflicts) {
       menu.addItem((item) =>
         item
-          .setTitle(`Conflict copy: ${path}`)
+          .setTitle(`Conflicted copy: ${path}`)
           .setIcon("git-fork")
           .onClick(() => this.actions.open(path)),
       );
@@ -180,14 +194,14 @@ export class SyncStatusBar {
     if (tooLarge.length > 0) menu.addSeparator();
     for (const path of tooLarge) {
       menu.addItem((item) =>
-        item.setTitle(`${path} (not synced: too large)`).setIcon("ban").setDisabled(true),
+        item.setTitle(`Skipped: ${path} (too large)`).setIcon("ban").setDisabled(true),
       );
     }
     if (unreadable.length > 0) menu.addSeparator();
-    for (const { rkey, path } of unreadable) {
+    for (const { path } of unreadable) {
       const title = path
-        ? `${path} (not synced: its record couldn't be read)`
-        : `A record that couldn't be read (${rkey})`;
+        ? `Skipped: ${path} (couldn't be read)`
+        : "Skipped: a file that couldn't be read";
       menu.addItem((item) => item.setTitle(title).setIcon("file-warning").setDisabled(true));
     }
     menu.showAtMouseEvent(evt);

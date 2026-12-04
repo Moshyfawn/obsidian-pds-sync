@@ -12,7 +12,8 @@ import {
 } from "obsidian";
 import type PdsSyncPlugin from "../main";
 import type { EncryptionAction } from "./encryption";
-import type { StatusState, StatusView } from "./statusBar";
+import { issueSummary, type StatusState, type StatusView } from "./statusBar";
+import { SyncIssuesPage } from "./syncIssues";
 import { timeAgo } from "../util/time";
 import { excludedBy, type SyncMode } from "../vault/rules";
 
@@ -41,12 +42,21 @@ const SYNC_NOW_STATES = new Set<StatusState>(["idle", "syncing", "error"]);
 export class PdsSyncSettingTab extends PluginSettingTab {
   icon = "refresh-cw";
   private signInUrl: string | null = null;
+  private issues = "";
 
   constructor(
     app: App,
     private readonly plugin: PdsSyncPlugin,
   ) {
     super(app, plugin);
+    plugin.register(plugin.onStatusChange(() => this.issuesChanged()));
+  }
+
+  private issuesChanged(): void {
+    const issues = issueSummary(this.plugin.status);
+    if (issues === this.issues) return;
+    this.issues = issues;
+    this.update();
   }
 
   getSettingDefinitions(): SettingDefinitionItem[] {
@@ -122,7 +132,7 @@ export class PdsSyncSettingTab extends PluginSettingTab {
   private general(): SettingDefinitionGroup {
     return {
       type: "group",
-      items: [...this.yourAccount(), this.remoteVault(), this.syncStatus()],
+      items: [...this.yourAccount(), this.remoteVault(), this.syncStatus(), this.syncIssues()],
     };
   }
 
@@ -248,6 +258,18 @@ export class PdsSyncSettingTab extends PluginSettingTab {
           window.clearInterval(timer);
         };
       },
+    };
+  }
+
+  private syncIssues(): SettingGroupItem {
+    const { plugin } = this;
+    return {
+      type: "page",
+      name: "Sync issues",
+      visible: () => issueSummary(plugin.status) !== "",
+      displayValue: () => issueSummary(plugin.status),
+      status: "warning",
+      page: () => new SyncIssuesPage(this.app, plugin),
     };
   }
 
@@ -433,7 +455,7 @@ function statusText({ state, progress, error, hold, lastSynced }: StatusView): s
     case "locked":
       return "Paused until you unlock this vault.";
     case "held":
-      return hold ? `Paused: ${hold.label}.` : "Paused.";
+      return hold ? `Paused: ${hold.label.toLowerCase()}.` : "Paused.";
     case "unsupported":
       return "Your hosting provider doesn't support spaces yet.";
     case "off":

@@ -23,8 +23,8 @@ export class MixedCodec implements Codec {
 
   async decode(rkey: string, payload: Payload): Promise<RecordState> {
     const reader = this.readers.find((codec) => codec.owns(payload));
-    if (!reader) throw new Error("This record uses an encryption mode this device can't read yet");
-    if (!this.admits(reader)) throw new Error("This record isn't in this vault's encryption mode");
+    if (!reader) throw new Error("This file uses an encryption mode this version can't read.");
+    if (!this.admits(reader)) throw new Error("This file doesn't match this vault's encryption.");
     const state = await reader.decode(rkey, payload);
     if (blobsOf(state).length > 0) this.blobReaders.set(rkey, reader);
     return state;

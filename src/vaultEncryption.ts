@@ -20,7 +20,7 @@ import type { PdsSyncSettings } from "./settings";
 import type { EncryptionChange, EncryptionHost } from "./ui/encryption";
 
 const CHANGED_ELSEWHERE =
-  "This vault's encryption changed on another device. Sync, then try again.";
+  "This vault's encryption changed on another device, so sync and try again.";
 
 export interface VaultEncryptionHost {
   app: App;
@@ -78,7 +78,7 @@ export class VaultEncryption implements EncryptionHost {
     await this.exclusive(async () => {
       const { client } = this.host;
       const space = this.host.space();
-      if (!space) throw new Error("Connect a vault first.");
+      if (!space) throw new Error("Choose a remote vault first.");
       const meta = await readVaultMeta(client, space);
       const settings = this.host.settings();
       if (meta?.codec !== settings.vaultCodec) throw new Error(CHANGED_ELSEWHERE);
@@ -116,7 +116,7 @@ export class VaultEncryption implements EncryptionHost {
       if (meta.codec === "plain") {
         if (settings.vaultCodec === "plain") return;
         await this.adopt("plain", meta.name || settings.vaultName);
-        new Notice("PDS Sync: encryption was turned off for this vault on another device.");
+        new Notice("PDS Sync: another device turned off end-to-end encryption for this vault.");
         return;
       }
       this.plainAllowed = meta.changingFrom === "plain";
@@ -127,8 +127,8 @@ export class VaultEncryption implements EncryptionHost {
       await this.adopt("encrypting", name ?? settings.vaultName);
       new Notice(
         name === null
-          ? "PDS Sync: this vault's encryption changed on another device. Unlock it in PDS Sync settings to keep syncing."
-          : "PDS Sync: encryption was turned on for this vault on another device.",
+          ? "PDS Sync: another device changed this vault's encryption, so unlock it in Settings → PDS Sync to keep syncing."
+          : "PDS Sync: another device turned on end-to-end encryption for this vault.",
         10_000,
       );
     });
