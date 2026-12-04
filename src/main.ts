@@ -386,7 +386,7 @@ export default class PdsSyncPlugin extends Plugin {
     }
     if (this.client.isLoggedIn) return true;
     if (!silent && this.client.state === "signedOut") {
-      new Notice("PDS Sync: sign in in Settings → PDS Sync to sync.");
+      new Notice("Sign in first, in Settings → PDS Sync.");
     }
     return false;
   }
@@ -458,10 +458,10 @@ export default class PdsSyncPlugin extends Plugin {
       if (previous && previous !== did) {
         console.warn("[pds-sync] signed in as", did, "but this vault was synced under", previous);
         await this.disconnectVault();
-        const account = handle
-          ? `Signed in as @${handle}, a different account than this vault used.`
-          : "Signed in to a different account than this vault used.";
-        new Notice(`${account} Choose a remote vault in Settings → PDS Sync.`, 10_000);
+        new Notice(
+          `Signed in ${handle ? `as @${handle}, a different account,` : "to a different account,"} so choose a remote vault in Settings → PDS Sync.`,
+          10_000,
+        );
       } else {
         new Notice(handle ? `Signed in as @${handle}.` : "Signed in.");
       }

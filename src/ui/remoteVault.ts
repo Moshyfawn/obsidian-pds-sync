@@ -53,7 +53,7 @@ type NewVault = {
   mode: CodecMode;
 };
 type CreatedKey = Awaited<ReturnType<typeof createVaultKey>>;
-type Entry = { space: SpaceRef; meta: VaultMeta | null | Error; synced: Date | null };
+type Entry = { space: SpaceRef; meta: VaultMeta | null | "unreadable"; synced: Date | null };
 
 export class RemoteVaultFlow {
   constructor(
@@ -145,7 +145,7 @@ export class RemoteVaultFlow {
         const [meta, synced] = await Promise.all([
           readVaultMeta(client, space).catch((err: unknown) => {
             console.warn("[pds-sync] couldn't read vault", space, err);
-            return new Error(errorMessage(err));
+            return "unreadable" as const;
           }),
           lastWritten(client, space).catch(() => null),
         ]);
@@ -156,8 +156,8 @@ export class RemoteVaultFlow {
 
   private row(el: HTMLElement, { space, meta, synced }: Entry, primary: boolean): void {
     const row = new Setting(el);
-    if (meta instanceof Error) {
-      row.setName("Unreadable vault").setDesc(meta.message);
+    if (meta === "unreadable") {
+      row.setName("Unreadable vault").setDesc("This remote vault couldn't be read.");
       return;
     }
     if (meta === null) {
@@ -453,7 +453,7 @@ export class RemoteVaultModal extends StepModal {
 function mostRecent(entries: Entry[]): Entry | null {
   let best: Entry | null = null;
   for (const entry of entries) {
-    if (entry.meta === null || entry.meta instanceof Error) continue;
+    if (entry.meta === null || entry.meta === "unreadable") continue;
     if (!best || (entry.synced?.getTime() ?? 0) > (best.synced?.getTime() ?? 0)) best = entry;
   }
   return best;

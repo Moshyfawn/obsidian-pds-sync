@@ -309,7 +309,9 @@ async function reconcileOnce(
     for (const [cid, { bytes, mimeType }] of pending) {
       const uploaded = await blobs.upload(bytes, mimeType);
       if (uploaded.ref.$link !== cid)
-        throw new Error(`The PDS stored a blob as ${uploaded.ref.$link}, expected ${cid}`);
+        throw new Error("An image didn't upload correctly.", {
+          cause: `stored blob ${uploaded.ref.$link}, expected ${cid}`,
+        });
     }
     await documents.put(entry.rkey, { ...final, updatedAt: now() });
     await index.put({ ...entry, url: meta.url, hash });
