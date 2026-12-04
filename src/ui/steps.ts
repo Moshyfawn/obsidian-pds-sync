@@ -1,4 +1,4 @@
-import { Modal, Notice, Setting } from "obsidian";
+import { ButtonComponent, Modal, Notice, Setting } from "obsidian";
 import { errorMessage } from "../util/errors";
 
 const MIN_PASSPHRASE = 8;
@@ -25,6 +25,7 @@ export abstract class StepModal extends Modal {
     back: (() => void) | null,
     label: string,
     next: (button: HTMLButtonElement) => Promise<void>,
+    destructive = false,
   ): HTMLButtonElement {
     const error = el.createDiv({ cls: "mod-warning" });
     const row = el.createDiv({ cls: "modal-button-container" });
@@ -33,7 +34,9 @@ export abstract class StepModal extends Modal {
       if (back) back();
       else this.close();
     });
-    const button = row.createEl("button", { text: label, cls: "mod-cta" });
+    const confirm = new ButtonComponent(row).setButtonText(label).setCta();
+    if (destructive) confirm.setDestructive();
+    const button = confirm.buttonEl;
     const advance = async () => {
       if (this.busy) return;
       this.busy = true;

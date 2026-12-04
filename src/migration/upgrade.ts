@@ -114,9 +114,9 @@ export class LegacyUpgrade extends Component {
       return;
     }
     this.plugin.setHold({
-      label: "upgrade needed",
+      label: "Upgrade needed",
       message:
-        "PDS Sync 2.0 moves your private notes into a private atproto space. Sync is paused until you upgrade.",
+        "Sync is paused until you upgrade to 2.0, which keeps your notes in a private remote vault.",
       action: "Upgrade to 2.0",
       run: () => this.openWizard(),
     });
@@ -136,17 +136,10 @@ export class LegacyUpgrade extends Component {
       );
     }
     if (this.plugin.client.isLoggedIn) await this.signedIn();
-    const body = createFragment((f) => {
-      f.createDiv({
-        text: "PDS Sync: upgrade needed. Sync is paused until you upgrade to 2.0. Nothing changes until you agree.",
-      });
-      f.createEl(
-        "button",
-        { text: state ? "Continue upgrade" : "Upgrade to 2.0", cls: "mod-cta" },
-        (b) => b.addEventListener("click", () => this.openWizard()),
-      );
-    });
-    new Notice(body, 15_000);
+    new Notice(
+      `PDS Sync: sync is paused until you ${state ? "finish the upgrade" : "upgrade to 2.0"} in Settings → PDS Sync.`,
+      15_000,
+    );
   }
 
   openWizard(): void {
@@ -195,13 +188,13 @@ export class LegacyUpgrade extends Component {
           });
         }
       } catch (err) {
-        console.warn("[pds-sync] couldn't look up the 1.1.x publication:", err);
+        console.warn("[pds-sync] couldn't look up the 1.1 publication:", err);
       }
     }
     await this.plugin.saveSettings();
     if (helper && settings.publicationUri) {
       new Notice(
-        "PDS Sync: the publication helper is gone, and nothing was deleted on your PDS. Edit your publication's name, icon and theme in Leaflet, pckt or Sequoia.",
+        "PDS Sync: the publication helper is gone, so edit your publication's name, icon and theme in Leaflet, pckt or Sequoia.",
         15_000,
       );
     }
@@ -224,7 +217,7 @@ export class LegacyUpgrade extends Component {
       await importLegacyKey(legacyKey),
     ).notes();
     if (listing.rkeys.size > 0 && listing.notes.length === 0) {
-      throw new Error("That passphrase doesn't open your synced notes.");
+      throw new Error("That encryption password doesn't open your synced notes.");
     }
     for (const space of await listVaultSpaces(this.client)) {
       const meta = await readVaultMeta(this.client, space).catch(() => null);
@@ -325,7 +318,7 @@ export class LegacyUpgrade extends Component {
     const space = state.space as SpaceRef;
     const vaultKey = this.key(vaultKeySecretId(vaultIdOf(space)));
     const meta = await readVaultMeta(this.client, space);
-    if (meta?.codec !== "encrypting") throw new Error("Couldn't read the new vault space.");
+    if (meta?.codec !== "encrypting") throw new Error("Couldn't read the new remote vault.");
     const name = await openVaultName(vaultKey, space, meta.sealedName);
     const { settings } = this.plugin;
     delete this.legacy.pendingDeletions;
@@ -364,7 +357,7 @@ export class LegacyUpgrade extends Component {
     try {
       ({ quiet } = await bridge(await this.bridgePorts(ports), this.bridgeOptions()));
     } catch (err) {
-      console.warn("[pds-sync] bringing in 1.1.x edits failed:", err);
+      console.warn("[pds-sync] bringing in 1.1 edits failed:", err);
       return;
     }
     const before = this.bridgeState?.quietSince;
@@ -375,15 +368,10 @@ export class LegacyUpgrade extends Component {
       void this.finishWithNotice();
     } else if (!this.quietNotice) {
       this.quietNotice = true;
-      const body = createFragment((f) => {
-        f.createDiv({
-          text: `PDS Sync: no device has written to your 1.1.x records for ${QUIET_DAYS} days. Finish the migration to delete them from your public repo.`,
-        });
-        f.createEl("button", { text: "Finish migration", cls: "mod-cta" }, (b) =>
-          b.addEventListener("click", () => this.openFinish()),
-        );
-      });
-      new Notice(body, 0);
+      new Notice(
+        `PDS Sync: no 1.1 device has synced for ${QUIET_DAYS} days, so you can delete the old copies with Finish migration in Settings → PDS Sync.`,
+        0,
+      );
     }
   }
 
@@ -410,7 +398,7 @@ export class LegacyUpgrade extends Component {
     try {
       new Notice(`PDS Sync: ${describeFinish(await this.finish())}`, 15_000);
     } catch (err) {
-      new Notice(`PDS Sync: finishing the migration failed - ${errorMessage(err)}`, 10_000);
+      new Notice(`PDS Sync: couldn't finish the migration: ${errorMessage(err)}`, 10_000);
     }
   }
 
@@ -429,7 +417,9 @@ export class LegacyUpgrade extends Component {
         ...(await this.bridgePorts(ports)),
         sync: async () => {
           if ((await this.plugin.runSync("manual", true)) !== "synced") {
-            throw new Error("your vault couldn't sync. Check the status bar, then try again");
+            throw new Error(
+              "this vault couldn't sync, so check Sync status in Settings → PDS Sync and try again",
+            );
           }
         },
       },
@@ -455,16 +445,16 @@ export class LegacyUpgrade extends Component {
     return [
       {
         type: "group",
-        heading: "Upgrade from 1.1.x",
+        heading: "Upgrade from 1.1",
         items: [
           {
-            name: "Devices still on 1.1.x",
-            desc: `Edits from devices still on 1.1.x are copied into your vault space until your old records are deleted: after ${QUIET_DAYS} days without 1.1.x edits${
-              since ? ` (quiet since ${since})` : ""
-            }, or now with Finish migration. Each record is deleted only once its note is checked in your vault space.`,
+            name: "Devices still on 1.1",
+            desc: `Edits from 1.1 devices are copied in until the old copies are deleted${
+              since ? `, and none have come in since ${since}` : ""
+            }.`,
             render: (setting) => {
               setting.addButton((b) =>
-                b.setButtonText("Finish migration…").onClick(() => this.openFinish()),
+                b.setButtonText("Finish migration").onClick(() => this.openFinish()),
               );
             },
           },
@@ -502,7 +492,8 @@ export class LegacyUpgrade extends Component {
 
   private async ports() {
     const state = await this.state();
-    if (!state || !reached(state, "spaceCreated")) throw new Error("Create the vault space first.");
+    if (!state || !reached(state, "spaceCreated"))
+      throw new Error("Create the remote vault first.");
     const space = state.space as SpaceRef;
     const vaultId = vaultIdOf(space);
     const legacyKey = await importLegacyKey(this.key(legacyKeySecretId(vaultId)));
@@ -517,7 +508,7 @@ export class LegacyUpgrade extends Component {
     const stored = readSecret(this.app, id);
     if (!stored)
       throw new Error(
-        "This device lost the upgrade's keys. Start the upgrade again from the passphrase step.",
+        "This device lost the upgrade's keys, so start the upgrade again from the encryption password step.",
       );
     return fromBase64(stored);
   }
@@ -547,16 +538,12 @@ export function grantsLegacyDelete(scope: string): boolean {
 }
 
 export function describeFinish({ deleted, changed, unverified, unreadable }: FinishResult): string {
-  const parts = [
-    `${deleted.toLocaleString()} old 1.1.x record${deleted === 1 ? "" : "s"} deleted.`,
-  ];
+  const parts = [`${deleted.toLocaleString()} old 1.1 cop${deleted === 1 ? "y" : "ies"} deleted`];
   if (changed)
-    parts.push(
-      `${changed} changed on a 1.1.x device meanwhile: copied in, and deleted on the next try.`,
-    );
-  if (unverified) parts.push(`${unverified} kept, because their notes aren't in your vault space.`);
-  if (unreadable) parts.push(`${unreadable} couldn't be decrypted and were left as they are.`);
-  return parts.join(" ");
+    parts.push(`${changed} changed on a 1.1 device meanwhile and will be deleted next time`);
+  if (unverified) parts.push(`${unverified} kept because their notes aren't in your remote vault`);
+  if (unreadable) parts.push(`${unreadable} left as they are because they couldn't be decrypted`);
+  return `${parts.join("; ")}.`;
 }
 
 export function legacyKeySecretId(vaultId: string): string {

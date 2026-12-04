@@ -90,7 +90,7 @@ export class PdsSyncSettingTab extends PluginSettingTab {
         type: "group",
         items: [
           {
-            name: capitalize(hold.label),
+            name: hold.label,
             desc: hold.message,
             render: (setting) => {
               setting.addButton((b) =>
@@ -391,10 +391,6 @@ function statusText({ state, progress, error, hold, lastSynced }: StatusView): s
     case "off":
       return "Not connected.";
   }
-}
-
-function capitalize(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function stored(key: string, value: unknown): unknown {

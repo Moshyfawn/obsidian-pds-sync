@@ -82,7 +82,7 @@ const RUNS: Partial<Record<Phase, (ctx: Context) => Promise<void>>> = {
 export async function migrate(ports: MigrationPorts, options: MigrationOptions): Promise<void> {
   const state = await ports.store.state();
   if (!state?.scope || PHASES.indexOf(state.phase) < PHASES.indexOf("spaceCreated")) {
-    throw new Error("Create the vault space and choose what to sync first.");
+    throw new Error("Create the remote vault and choose what to sync first.");
   }
   const ctx = context(ports, options, state.scope);
   for (const phase of PHASES.slice(PHASES.indexOf(state.phase) + 1)) {
