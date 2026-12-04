@@ -14,6 +14,7 @@ import { createVaultKey, unlockWithPassphrase } from "../codec/wraps";
 import type { SyncPorts } from "../engine/engine";
 import { IndexedDbIndexStore, vaultIndexName } from "../indexStore/indexedDb";
 import type PdsSyncPlugin from "../main";
+import type { SignInLink } from "../ui/signIn";
 import type { SyncHold } from "../ui/status";
 import { listPublications } from "../publisher/atproto";
 import { IndexedDbPublishIndex } from "../publisher/indexedDb";
@@ -164,10 +165,16 @@ export class LegacyUpgrade extends Component {
     return this.plugin.settings.identifier;
   }
 
-  async signIn(identifier: string): Promise<void> {
+  signInLink(handle: () => string): SignInLink {
+    const { plugin } = this;
+    return plugin.signInLink(() =>
+      plugin.signInRequest(plugin.settings.publicationUri !== "", [], handle()),
+    );
+  }
+
+  async saveIdentifier(identifier: string): Promise<void> {
     this.plugin.settings.identifier = identifier.trim();
     await this.plugin.saveSettings();
-    await this.plugin.connect(this.plugin.settings.publicationUri !== "");
   }
 
   async signedIn(): Promise<void> {
@@ -386,17 +393,23 @@ export class LegacyUpgrade extends Component {
     new FinishMigrationModal(this.app, this).open();
   }
 
+  deleteGrantLink(): SignInLink {
+    const { plugin } = this;
+    return plugin.signInLink(() =>
+      plugin.signInRequest(plugin.settings.publishing, [LEGACY_DELETE_SCOPE]),
+    );
+  }
+
   async requestFinish(): Promise<FinishResult | null> {
     if (!(await this.needsDeleteGrant())) return this.finish();
     const state = await this.state();
     if (!this.store || !state) throw new Error("Nothing to finish.");
     this.bridgeState = { ...state, finishRequested: true };
     await this.store.setState(this.bridgeState);
-    await this.plugin.connect(this.plugin.settings.publishing, [LEGACY_DELETE_SCOPE]);
     return null;
   }
 
-  private async needsDeleteGrant(): Promise<boolean> {
+  async needsDeleteGrant(): Promise<boolean> {
     if (grantsLegacyDelete(this.client.grantedScope)) return false;
     return (await (await this.legacySource()).notes()).notes.length > 0;
   }

@@ -31,13 +31,15 @@ import { needsRepair, repairPublication } from "../publisher/repair";
 import type { PdsSyncSettings, PublicationFormat } from "../settings";
 import type { Vault } from "../vault/vault";
 import { RepairPublicationModal } from "./repairPublication";
+import type { SignInLink, SignInRequest } from "./signIn";
 import { errorMessage } from "../util/errors";
 
 export interface PublishingHost extends Plugin {
   settings: PdsSyncSettings;
   client: AtpClient;
   saveSettings(): Promise<void>;
-  connect(): Promise<void>;
+  signInRequest(publishing: boolean): SignInRequest | null;
+  signInLink(request: () => SignInRequest | null): SignInLink;
 }
 
 const CREATE_LINKS: [string, string][] = [
@@ -56,12 +58,15 @@ export class Publishing {
   private running: Promise<unknown> = Promise.resolve();
   private reportedSkips = new Set<string>();
   private readonly scheduled = debounce(() => void this.reconcile(true), 5000, true);
+  private readonly permission: SignInLink;
 
   constructor(
     private readonly host: PublishingHost,
     private readonly vault: Vault,
     private readonly files: Vault,
-  ) {}
+  ) {
+    this.permission = host.signInLink(() => host.signInRequest(true));
+  }
 
   load(): void {
     const { host } = this;
@@ -78,6 +83,10 @@ export class Publishing {
       host.register(this.vault.watch(() => this.publisher && this.scheduled()));
       this.refresh();
     });
+  }
+
+  settingsHidden(): void {
+    this.permission.stop();
   }
 
   dispose(): void {
@@ -187,11 +196,9 @@ export class Publishing {
   }
 
   private async setEnabled(on: boolean): Promise<void> {
-    const { settings, client } = this.host;
+    const { settings } = this.host;
     settings.publishing = on;
     await this.host.saveSettings();
-    if (on && client.isLoggedIn && !grantsPublishing(client.grantedScope))
-      await this.host.connect();
     this.refresh();
   }
 
@@ -269,6 +276,8 @@ export class Publishing {
   settingDefinitions(redisplay: () => void): SettingDefinitionItem[] {
     const { settings, client } = this.host;
     const live = () => settings.publishing && client.isLoggedIn;
+    const needsPermission = () => live() && !grantsPublishing(client.grantedScope);
+    if (!needsPermission()) this.permission.stop();
     return [
       {
         type: "group",
@@ -293,15 +302,11 @@ export class Publishing {
           },
           {
             name: "Publishing permission",
-            desc: "Your sign-in doesn't allow publishing yet.",
-            visible: () => live() && !grantsPublishing(client.grantedScope),
+            visible: needsPermission,
             render: (setting) => {
-              setting.addButton((b) =>
-                b
-                  .setButtonText("Authorize")
-                  .setCta()
-                  .onClick(() => void this.host.connect()),
-              );
+              if (!this.permission.pending)
+                setting.setDesc("Your sign-in doesn't allow publishing yet.");
+              this.permission.button(setting, "Authorize", redisplay);
             },
           },
           {

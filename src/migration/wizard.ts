@@ -1,4 +1,5 @@
-import { type App, Setting } from "obsidian";
+import { type App, debounce, Setting } from "obsidian";
+import type { SignInLink } from "../ui/signIn";
 import { StepModal } from "../ui/steps";
 import type { MigrationProgress } from "./migrate";
 import { reached, type Phase, type Scope } from "./store";
@@ -16,6 +17,8 @@ const PHASE_TEXT: Partial<Record<Phase, string>> = {
 
 export class UpgradeWizard extends StepModal {
   private unsubscribe: (() => void) | null = null;
+  private link: SignInLink | null = null;
+  private readonly prefetch = debounce(() => this.link?.prefetch(), 800, true);
 
   constructor(
     app: App,
@@ -31,10 +34,18 @@ export class UpgradeWizard extends StepModal {
 
   onClose(): void {
     this.unsubscribe?.();
+    this.stopSignIn();
     super.onClose();
   }
 
+  private stopSignIn(): void {
+    this.prefetch.cancel();
+    this.link?.stop();
+    this.link = null;
+  }
+
   private intro(): void {
+    this.stopSignIn();
     const el = this.steps.page(
       "PDS Sync 2.0 moves your synced notes out of your public account data into a private remote vault, still encrypted with your password.",
     );
@@ -46,6 +57,7 @@ export class UpgradeWizard extends StepModal {
 
   private async route(): Promise<void> {
     if (!this.upgrade.client.isLoggedIn) return this.signIn();
+    this.stopSignIn();
     await this.upgrade.signedIn();
     const state = await this.upgrade.state();
     if (!reached(state, "spaceCreated")) return this.passphrase();
@@ -56,12 +68,19 @@ export class UpgradeWizard extends StepModal {
   private signIn(): void {
     const el = this.steps.page("2.0 signs in through your browser. App passwords no longer work.");
     let handle = this.upgrade.identifier;
+    this.stopSignIn();
+    const link = this.upgrade.signInLink(() => handle);
+    this.link = link;
     new Setting(el).setName("Handle").addText((t) =>
       t
         .setPlaceholder("you.bsky.social")
         .setValue(handle)
-        .onChange((v) => (handle = v)),
+        .onChange((v) => {
+          handle = v;
+          this.prefetch();
+        }),
     );
+    link.prefetch();
     this.unsubscribe?.();
     this.unsubscribe = this.upgrade.client.onStateChange((state) => {
       if (state === "signedIn") void this.route();
@@ -72,7 +91,23 @@ export class UpgradeWizard extends StepModal {
       "Sign in",
       async (button) => {
         if (!handle.trim()) throw new Error("Enter your handle.");
-        await this.upgrade.signIn(handle);
+        const opening = link.open(el.win);
+        void opening.catch(() => {});
+        await this.upgrade.saveIdentifier(handle);
+        if (!(await opening)) return this.continueInBrowser(link);
+        button.setButtonText("Waiting for your browser…");
+      },
+    );
+  }
+
+  private continueInBrowser(link: SignInLink): void {
+    const el = this.steps.page("Continue in your browser.");
+    this.steps.footer(
+      el,
+      () => this.signIn(),
+      "Open sign-in page",
+      async (button) => {
+        link.openPending(el.win);
         button.setButtonText("Waiting for your browser…");
       },
     );
@@ -213,11 +248,20 @@ export class UpgradeWizard extends StepModal {
 }
 
 export class FinishMigrationModal extends StepModal {
+  private readonly link: SignInLink;
+  private needsGrant = false;
+
   constructor(
     app: App,
     private readonly upgrade: LegacyUpgrade,
   ) {
     super(app);
+    this.link = upgrade.deleteGrantLink();
+  }
+
+  onClose(): void {
+    this.link.stop();
+    super.onClose();
   }
 
   onOpen(): void {
@@ -232,22 +276,46 @@ export class FinishMigrationModal extends StepModal {
       text: "This needs a one-time permission to delete them. If it isn't granted yet, your browser opens to approve it.",
       cls: "setting-item-description",
     });
+    void this.upgrade
+      .needsDeleteGrant()
+      .then((needed) => {
+        this.needsGrant = needed;
+        if (needed) this.link.prefetch();
+      })
+      .catch(() => {});
     this.steps.footer(
       el,
       null,
       "Finish migration",
       async (button) => {
         button.setButtonText("Finishing…");
+        const opening = this.needsGrant ? this.link.open(el.win) : null;
+        void opening?.catch(() => {});
         const result = await this.upgrade.requestFinish();
-        const done = this.steps.page(
-          result
-            ? describeFinish(result)
-            : "Approve the permission in your browser. The deletion runs when you're back in Obsidian, and a notice reports the result.",
-        );
-        closeButton(done, () => this.close());
+        if (result) return this.finished(describeFinish(result));
+        if (await (opening ?? this.link.open(el.win, false))) return this.approve();
+        this.continueInBrowser();
       },
       true,
     );
+  }
+
+  private continueInBrowser(): void {
+    const el = this.steps.page("Continue in your browser.");
+    this.steps.footer(el, null, "Open sign-in page", async () => {
+      this.link.openPending(el.win);
+      this.approve();
+    });
+  }
+
+  private approve(): void {
+    this.finished(
+      "Approve the permission in your browser. The deletion runs when you're back in Obsidian, and a notice reports the result.",
+    );
+  }
+
+  private finished(text: string): void {
+    closeButton(this.steps.page(text), () => this.close());
   }
 }
 

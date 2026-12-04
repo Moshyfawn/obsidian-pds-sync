@@ -28,7 +28,7 @@ import { type EncryptionAction, openEncryption } from "./ui/encryption";
 import { Publishing } from "./ui/publishing";
 import { RemoteVaultModal, type VaultConnection } from "./ui/remoteVault";
 import { PdsSyncSettingTab } from "./ui/settingsTab";
-import { SignInModal } from "./ui/signIn";
+import { openSignIn, SignInLink, SignInModal, type SignInRequest } from "./ui/signIn";
 import { initialStatus, type StatusState, type StatusView, type SyncHold } from "./ui/status";
 import { SyncStatusBar } from "./ui/statusBar";
 import { excludedBy } from "./vault/rules";
@@ -408,40 +408,39 @@ export default class PdsSyncPlugin extends Plugin {
     return handle && !handle.startsWith("did:") ? handle : null;
   }
 
-  async connect(publishing = this.settings.publishing, extraScopes: string[] = []): Promise<void> {
-    const url = await this.signInUrl(publishing, extraScopes);
-    if (!url) return;
-    if (Platform.isMobile) {
-      new SignInModal(this.app, url).open();
-    } else {
-      window.open(url, "_external");
-      new Notice("Continue in your browser to sign in…");
+  async connect(): Promise<void> {
+    const request = this.signInRequest();
+    if (!request) {
+      new Notice("Enter your handle in Settings → PDS Sync first.");
+      return;
     }
+    let url: string;
+    try {
+      url = (await this.client.authorize(request.identifier, request.scope)).toString();
+    } catch (err) {
+      new Notice(`Sign-in failed: ${errorMessage(err)}`);
+      return;
+    }
+    if (Platform.isMobile) new SignInModal(this.app, url).open();
+    else openSignIn(window, url);
   }
 
-  async signInUrl(
+  signInRequest(
     publishing = this.settings.publishing,
     extraScopes: string[] = [],
-  ): Promise<string | null> {
-    const identifier =
-      this.settings.identifier.trim() ||
+    identifier = this.settings.identifier,
+  ): SignInRequest | null {
+    const id =
+      identifier.trim().replace(/^@/, "") ||
       this.client.handle ||
       this.client.did ||
       this.settings.oauthDid;
-    if (!identifier) {
-      new Notice("Enter your handle in Settings → PDS Sync first.");
-      return null;
-    }
-    try {
-      const url = await this.client.authorize(
-        identifier,
-        [scopeFor({ publishing }), ...extraScopes].join(" "),
-      );
-      return url.toString();
-    } catch (err) {
-      new Notice(`Sign-in failed: ${errorMessage(err)}`);
-      return null;
-    }
+    if (!id) return null;
+    return { identifier: id, scope: [scopeFor({ publishing }), ...extraScopes].join(" ") };
+  }
+
+  signInLink(request: () => SignInRequest | null): SignInLink {
+    return new SignInLink(this.client, request);
   }
 
   async signOut(): Promise<void> {

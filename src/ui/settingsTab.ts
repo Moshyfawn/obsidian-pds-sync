@@ -1,8 +1,8 @@
 import {
   type App,
   ButtonComponent,
+  debounce,
   FuzzySuggestModal,
-  Platform,
   PluginSettingTab,
   type Setting,
   type SettingDefinitionGroup,
@@ -14,6 +14,7 @@ import type PdsSyncPlugin from "../main";
 import type { EncryptionAction } from "./encryption";
 import { encryptionLabel, RemoteVaultPage } from "./remoteVault";
 import { issueSummary, type StatusState, statusText } from "./status";
+import type { SignInLink } from "./signIn";
 import { SyncIssuesPage } from "./syncIssues";
 import { excludedBy, type SyncMode } from "../vault/rules";
 
@@ -41,7 +42,8 @@ const SYNC_NOW_STATES = new Set<StatusState>(["idle", "syncing", "error"]);
 
 export class PdsSyncSettingTab extends PluginSettingTab {
   icon = "refresh-cw";
-  private signInUrl: string | null = null;
+  private readonly signIn: SignInLink;
+  private readonly handleChanged = debounce(() => this.signIn.prefetch(), 800, true);
   private issues = "";
 
   constructor(
@@ -49,6 +51,7 @@ export class PdsSyncSettingTab extends PluginSettingTab {
     private readonly plugin: PdsSyncPlugin,
   ) {
     super(app, plugin);
+    this.signIn = plugin.signInLink(() => plugin.signInRequest());
     plugin.register(plugin.onStatusChange(() => this.issuesChanged()));
   }
 
@@ -72,7 +75,9 @@ export class PdsSyncSettingTab extends PluginSettingTab {
   }
 
   hide(): void {
-    this.signInUrl = null;
+    this.handleChanged.cancel();
+    this.signIn.stop();
+    this.plugin.publishing.settingsHidden();
     super.hide();
   }
 
@@ -102,6 +107,7 @@ export class PdsSyncSettingTab extends PluginSettingTab {
     if (RULE_KEYS.has(key)) await this.plugin.rulesChanged();
     else await this.plugin.saveSettings();
     if (TIMING_KEYS.has(key)) this.plugin.applyAutoSyncTiming();
+    if (key === "identifier") this.handleChanged();
     this.refreshDomState();
   }
 
@@ -142,7 +148,7 @@ export class PdsSyncSettingTab extends PluginSettingTab {
       {
         name: "Handle",
         desc: "Your Bluesky or other Atmosphere handle.",
-        visible: () => client.state === "signedOut" && !this.signInUrl,
+        visible: () => client.state === "signedOut" && !this.signIn.pending,
         control: { type: "text", key: "identifier", placeholder: "alice.bsky.social" },
       },
       { name: "Your account", render: (setting) => this.renderAccount(setting) },
@@ -154,6 +160,7 @@ export class PdsSyncSettingTab extends PluginSettingTab {
     const { client } = plugin;
     const handle = plugin.accountHandle;
     if (client.state === "signedIn") {
+      this.signIn.stop();
       const { accountUrl } = client;
       setting.setDesc(handle ? `Signed in as @${handle}` : "Signed in");
       if (accountUrl)
@@ -170,39 +177,13 @@ export class PdsSyncSettingTab extends PluginSettingTab {
       );
       return;
     }
-    const url = this.signInUrl;
-    if (url) {
-      setting.setDesc("Continue in your browser.").addButton((b) =>
-        b
-          .setButtonText("Open sign-in page")
-          .setCta()
-          .onClick(() => {
-            setting.settingEl.win.open(url);
-            this.signInUrl = null;
-            this.update();
-          }),
-      );
-      return;
-    }
-    setting
-      .setDesc(
+    if (!this.signIn.pending)
+      setting.setDesc(
         client.state === "expired"
           ? `Signed out${handle ? ` of @${handle}` : ""}. Your changes are kept until you sign in again.`
           : "Not signed in.",
-      )
-      .addButton((b) =>
-        b
-          .setButtonText("Sign in")
-          .setCta()
-          .onClick(() => void this.signIn()),
       );
-  }
-
-  // iOS only opens the browser from a tap, and the authorize URL needs a round trip first, so phones get a second tap.
-  private async signIn(): Promise<void> {
-    if (!Platform.isMobile) return this.plugin.connect();
-    this.signInUrl = await this.plugin.signInUrl();
-    this.update();
+    this.signIn.button(setting, "Sign in", () => this.update());
   }
 
   private remoteVault(): SettingGroupItem {
