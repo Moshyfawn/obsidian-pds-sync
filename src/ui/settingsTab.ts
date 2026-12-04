@@ -18,6 +18,7 @@ import { excludedBy, type SyncMode } from "../vault/rules";
 const RULE_KEYS = new Set(["syncRules.mode"]);
 const TIMING_KEYS = new Set(["autoSync", "syncIntervalMinutes"]);
 const INTERVAL = "syncIntervalMinutes";
+const DEVICE_NAME = "deviceName";
 const HELP_URL = "https://tangled.org/moshyfawn.dev/obsidian-pds-sync";
 
 const SYNC_INTERVALS: Record<string, string> = {
@@ -60,6 +61,7 @@ export class PdsSyncSettingTab extends PluginSettingTab {
 
   getControlValue(key: string): unknown {
     if (key === INTERVAL) return String(this.plugin.settings.syncIntervalMinutes);
+    if (key === DEVICE_NAME) return this.plugin.customDeviceName;
     return key
       .split(".")
       .reduce<unknown>(
@@ -69,6 +71,10 @@ export class PdsSyncSettingTab extends PluginSettingTab {
   }
 
   async setControlValue(key: string, value: unknown): Promise<void> {
+    if (key === DEVICE_NAME) {
+      this.plugin.customDeviceName = String(value);
+      return;
+    }
     const parts = key.split(".");
     const last = parts.pop() ?? key;
     const target = parts.reduce(
@@ -343,6 +349,11 @@ export class PdsSyncSettingTab extends PluginSettingTab {
       type: "group",
       heading: "Advanced",
       items: [
+        {
+          name: "Device name",
+          desc: "Used in the names of conflicted copies made on this device.",
+          control: { type: "text", key: DEVICE_NAME, placeholder: this.plugin.defaultDeviceName },
+        },
         {
           name: "Auto-sync",
           desc: "Sync when you open Obsidian, return to it, and shortly after you edit.",

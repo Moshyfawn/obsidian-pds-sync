@@ -42,6 +42,7 @@ import { VaultEncryption } from "./vaultEncryption";
 import { errorMessage } from "./util/errors";
 
 const PROTOCOL_ACTION = "pds-sync";
+const DEVICE_NAME_KEY = "pds-sync-device-name";
 
 interface VaultSync {
   space: SpaceRef;
@@ -259,7 +260,7 @@ export default class PdsSyncPlugin extends Plugin {
       vaultIndexName(vaultIdOf(space), this.settings.installId),
     );
     const ports = { vault: this.vault, remote: new SpaceRemote(this.client, space), index, codec };
-    const engine = createSyncEngine(ports, { deviceName: deviceName() });
+    const engine = createSyncEngine(ports, { deviceName: () => this.deviceName });
     engine.onStatus((status) => this.onSyncStatus(status));
     this.sync = { space, codec: this.settings.vaultCodec, engine, index, ports };
   }
@@ -316,7 +317,26 @@ export default class PdsSyncPlugin extends Plugin {
   }
 
   get deviceName(): string {
-    return deviceName();
+    return this.customDeviceName || this.defaultDeviceName;
+  }
+
+  get defaultDeviceName(): string {
+    if (Platform.isIosApp) return Platform.isTablet ? "iPad" : "iPhone";
+    if (Platform.isAndroidApp) return "Android";
+    if (Platform.isMacOS) return "Mac";
+    if (Platform.isWin) return "Windows";
+    if (Platform.isLinux) return "Linux";
+    return "device";
+  }
+
+  get customDeviceName(): string {
+    const name: unknown = this.app.loadLocalStorage(DEVICE_NAME_KEY);
+    return typeof name === "string" ? name : "";
+  }
+
+  // Kept out of data.json, which other sync tools may copy to every device.
+  set customDeviceName(name: string) {
+    this.app.saveLocalStorage(DEVICE_NAME_KEY, name.trim() || null);
   }
 
   get syncPorts(): SyncPorts | null {
@@ -578,13 +598,4 @@ export default class PdsSyncPlugin extends Plugin {
   applyAutoSyncTiming(): void {
     this.autoSync.reschedule();
   }
-}
-
-function deviceName(): string {
-  if (Platform.isIosApp) return Platform.isTablet ? "iPad" : "iPhone";
-  if (Platform.isAndroidApp) return "Android";
-  if (Platform.isMacOS) return "Mac";
-  if (Platform.isWin) return "Windows";
-  if (Platform.isLinux) return "Linux";
-  return "device";
 }

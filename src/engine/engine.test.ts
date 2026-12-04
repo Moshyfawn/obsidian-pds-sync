@@ -6,6 +6,7 @@ import { PlainCodec } from "../codec/plain";
 import { MemoryRemote } from "../remote/memory";
 import type { Payload } from "../remote/remote";
 import { createSyncEngine, type SyncStatus } from "./engine";
+import { isConflictCopy } from "./merge";
 import { simulatedDevice } from "./simulation";
 
 const text = (s: string) => new TextEncoder().encode(s);
@@ -109,6 +110,31 @@ describe.each(codecs)("%s codec", (_name, codec) => {
       expect(await contents(device, "log.md")).toBe("one\ntwo\nthree\nfour\nfive\n");
     }
     expect((await remote.listAll()).records).toHaveLength(1);
+  });
+
+  test("a conflict keeps this device's version as a conflicted copy named by its current device name", async () => {
+    const remote = new MemoryRemote();
+    const a = newDevice(remote, "A");
+    const b = newDevice(remote, "B");
+    let name = "My phone";
+    b.engine = createSyncEngine(
+      { vault: b.vault, remote, index: b.index, codec: codec() },
+      { deviceName: () => name, now: () => new Date(2026, 11, 3, 9, 5) },
+    );
+    await a.vault.write("plan.md", text("Draft.\n"));
+    await a.engine.run("manual");
+    await b.engine.run("manual");
+
+    await a.vault.write("plan.md", text("Draft by A.\n"));
+    await b.vault.write("plan.md", text("Draft by B.\n"));
+    await a.engine.run("manual");
+    name = "Work/phone";
+    await b.engine.run("manual");
+
+    const copy = "plan (Conflicted copy Work-phone 202612030905).md";
+    expect(await paths(b)).toEqual([copy, "plan.md"]);
+    expect(await contents(b, copy)).toBe("Draft by B.\n");
+    expect(await contents(b, "plan.md")).toBe("Draft by A.\n");
   });
 
   test("pull never resurrects a note queued for deletion", async () => {
@@ -331,6 +357,24 @@ describe.each(codecs)("%s codec", (_name, codec) => {
   });
 });
 
+test("conflicted copies are recognised in the current and the old naming, so copies already in vaults stay listed", () => {
+  for (const path of [
+    "plan (Conflicted copy Mac 202612030905).md",
+    "Notes/plan (Conflicted copy My phone 202612030905) 2.md",
+    "scan (Conflicted copy iPad 202612030905)",
+    "plan (conflict Mac 2026-12-03).md",
+    "Notes/plan (conflict 1.1.x 2026-12-03) 3.md",
+  ])
+    expect(isConflictCopy(path)).toBe(true);
+  for (const path of [
+    "plan.md",
+    "plan (Conflicted copy Mac 2026-12-03).md",
+    "plan (conflict Mac 202612030905).md",
+    "plan (Conflicted copy Mac 202612030905)/note.md",
+  ])
+    expect(isConflictCopy(path)).toBe(false);
+});
+
 describe("changing encryption", () => {
   const key = crypto.getRandomValues(new Uint8Array(32));
   const encrypting = () => new EncryptingCodec(key, "vault-1");
@@ -342,7 +386,7 @@ describe("changing encryption", () => {
     void device.engine.dispose();
     device.engine = createSyncEngine(
       { vault: device.vault, remote, index: device.index, codec },
-      { deviceName: name },
+      { deviceName: () => name },
     );
   };
 

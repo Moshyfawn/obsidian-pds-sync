@@ -78,7 +78,7 @@ test("the periodic full reconcile catches a change a cut log dropped", async () 
   };
   const engine = createSyncEngine(
     { ...b, remote, codec: new PlainCodec() },
-    { deviceName: "B", now: () => new Date(clock) },
+    { deviceName: () => "B", now: () => new Date(clock) },
   );
   await a.vault.write("note.md", text("First.\n"));
   await a.engine.run("manual");

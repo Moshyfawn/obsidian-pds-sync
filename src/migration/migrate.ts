@@ -318,7 +318,7 @@ function stripping(note: LocalNote, ctx: Context): FrontmatterEdit | null {
 }
 
 async function push(ctx: Context): Promise<void> {
-  const engine = createSyncEngine(ctx.space, { deviceName: ctx.deviceName, now: ctx.now });
+  const engine = createSyncEngine(ctx.space, { deviceName: () => ctx.deviceName, now: ctx.now });
   const unsubscribe = engine.onStatus((status) => {
     if (status.state === "syncing")
       ctx.onProgress?.({ phase: "pushed", done: status.done, total: status.total });

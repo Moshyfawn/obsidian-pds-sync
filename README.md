@@ -5,7 +5,7 @@ Sync your Obsidian vault across devices through your [atproto](https://atproto.c
 - **Yours.** The vault lives in a private space in your atproto account, with nothing in between.
 - **Encrypted.** Notes, attachments, file names and folders are encrypted on your device. Your PDS host sees only ciphertext.
 - **Whole vault.** Notes, canvases, bases and attachments sync both ways, on desktop and mobile.
-- **No lost edits.** Edits to different parts of a note merge. Overlapping edits keep both versions as a conflict copy.
+- **No lost edits.** Edits to different parts of a note merge. Overlapping edits keep both versions as a conflicted copy.
 - **Optional publishing.** Tick one property and the note appears in your Leaflet, pckt or Sequoia publication. Comments, private links and other frontmatter stay private.
 
 ```yaml

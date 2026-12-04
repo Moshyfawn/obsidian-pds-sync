@@ -269,7 +269,7 @@ async function contents(vault: MemoryVault) {
 
 const FLAGGED_NOTES = [
   "Blog/post.md",
-  "Notes/both (conflict Desktop 2026-12-03).md",
+  "Notes/both (Conflicted copy Desktop 202612031200).md",
   "Notes/both.md",
   "Notes/gone.md",
   "Notes/kept.md",
@@ -293,7 +293,7 @@ describe.each<[Scope, string[]]>([
       expect(space["Notes/kept.md"]).toContain("Unchanged everywhere.");
       expect(space["Notes/phone.md"]).toContain("Edited on the phone.");
       expect(space["Notes/both.md"]).toContain("Edited on this device.");
-      expect(space["Notes/both (conflict Desktop 2026-12-03).md"]).toContain(
+      expect(space["Notes/both (Conflicted copy Desktop 202612031200).md"]).toContain(
         "Edited on the phone too.",
       );
       expect(space["Notes/gone.md"]).toContain("Deleted here, but not on the record.");
@@ -352,7 +352,7 @@ async function spaceTexts(remote: MemoryRemote): Promise<string[]> {
 test("late 1.1.x edits reach the space, and legacy records are deleted only once verified", async () => {
   for (let crashAt = 1; ; crashAt++) {
     const { files, remote, legacy, crash, store, ports } = await upgrade("flagged", null);
-    const engine = createSyncEngine(ports.space, { deviceName: "Desktop", now: () => TODAY });
+    const engine = createSyncEngine(ports.space, { deviceName: () => "Desktop", now: () => TODAY });
     const sync = () => engine.run("manual");
     const options = (n: number) => ({ ...OPTIONS, now: () => day(n) });
     let killed = false;
@@ -380,7 +380,7 @@ test("late 1.1.x edits reach the space, and legacy records are deleted only once
     await sync();
     await bridge(ports, options(0));
 
-    const later = { updatedAt: "2026-12-04T12:00:00.000Z" };
+    const later = { updatedAt: new Date(2026, 11, 4, 12).toISOString() };
     const phone = (rkey: string, cid: string, path: string, markdown: string) =>
       legacy.write({ ...record(rkey, cid, path, markdown), ...later });
     legacy.write({
@@ -411,17 +411,19 @@ test("late 1.1.x edits reach the space, and legacy records are deleted only once
     expect(space["Archive/kept.md"]).toMatch(/^atproto_sync: true$/m);
     expect(space["Notes/kept.md"]).toBeUndefined();
     expect(space["Notes/phone.md"]).toContain("Edited on Desktop in 2.0.");
-    expect(space["Notes/phone (conflict 1.1.x 2026-12-04).md"]).toContain("Phone again.");
+    expect(space["Notes/phone (Conflicted copy 1.1 202612041200).md"]).toContain("Phone again.");
     expect(space["Notes/new on phone.md"]).toContain("Written on 1.1.x during the bridge.");
     expect(space["Notes/new on phone.md"]).not.toMatch(/^pds/m);
-    expect(space["Blog/post (conflict 1.1.x 2026-12-04).md"]).toContain(
+    expect(space["Blog/post (Conflicted copy 1.1 202612041200).md"]).toContain(
       "Public text, edited on the phone.",
     );
-    expect(space["Blog/post (conflict 1.1.x 2026-12-04).md"]).not.toContain("atproto_publish");
+    expect(space["Blog/post (Conflicted copy 1.1 202612041200).md"]).not.toContain(
+      "atproto_publish",
+    );
     expect(space["Blog/post.md"]).toContain("Public text %%private aside%%.");
 
     await files.trashFile("Notes/new on phone.md");
-    await files.trashFile("Notes/both (conflict Desktop 2026-12-03).md");
+    await files.trashFile("Notes/both (Conflicted copy Desktop 202612031200).md");
     phone("3lgone", "c-gone-2", "Notes/gone.md", "Restored, then edited on the phone.\n");
     let late = true;
     legacy.beforeDelete = async (note) => {
@@ -437,7 +439,7 @@ test("late 1.1.x edits reach the space, and legacy records are deleted only once
       expect((await store.state())?.phase).toBe("verified");
     }
 
-    const lateCopy = "Notes/phone (conflict 1.1.x 2026-12-04) 2.md";
+    const lateCopy = "Notes/phone (Conflicted copy 1.1 202612041200) 2.md";
     const syncWithoutLateCopy = async () => {
       if (await files.exists(lateCopy)) await files.trashFile(lateCopy);
       await sync();

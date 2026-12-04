@@ -39,7 +39,7 @@ export interface SyncPorts {
 }
 
 export interface SyncOptions {
-  deviceName: string;
+  deviceName: () => string;
   now?: () => Date;
 }
 
@@ -185,7 +185,7 @@ async function syncOnce(
   const run: Run = {
     ...ports,
     index: trackPaths(ports.index, indexedPaths),
-    deviceName: options.deviceName,
+    deviceName: options.deviceName(),
     now,
     renames,
     files: new Map(local.map((f) => [f.path, f])),

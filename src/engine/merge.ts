@@ -22,12 +22,14 @@ export function conflictCopyPath(
   taken: Set<string>,
 ): string {
   const [stem, ext] = splitExtension(path);
-  const label = `${stem} (conflict ${device.replaceAll(/[\\/:*?"<>|]/g, "-")} ${localDay(date)})`;
+  const label = `${stem} (Conflicted copy ${device.replaceAll(/[\\/:*?"<>|]/g, "-")} ${localMinute(date)})`;
   return availablePath(`${label}${ext}`, taken);
 }
 
 export function isConflictCopy(path: string): boolean {
-  return / \(conflict [^/]+ \d{4}-\d{2}-\d{2}\)(?: \d+)?(?:\.[^./]*)?$/.test(path);
+  return / \((?:Conflicted copy [^/]+ \d{12}|conflict [^/]+ \d{4}-\d{2}-\d{2})\)(?: \d+)?(?:\.[^./]*)?$/.test(
+    path,
+  );
 }
 
 export function availablePath(path: string, taken: Pick<ReadonlySet<string>, "has">): string {
@@ -43,7 +45,7 @@ function splitExtension(path: string): [string, string] {
   return dot > nameStart ? [path.slice(0, dot), path.slice(dot)] : [path, ""];
 }
 
-function localDay(date: Date): string {
+function localMinute(date: Date): string {
   const pad = (n: number) => n.toString().padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}${pad(date.getHours())}${pad(date.getMinutes())}`;
 }
