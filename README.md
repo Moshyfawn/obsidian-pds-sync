@@ -37,7 +37,7 @@ Sync then runs on its own: when Obsidian opens, shortly after you edit, and ever
 
 1. In **Settings → PDS Sync → Publishing**, turn on **Publish notes** and approve the extra access.
 2. Pick your publication. Create one in Leaflet, pckt or Sequoia first.
-3. Tick `atproto_publish` on a note, or choose **Publish to atproto** in its file menu. Untick it to unpublish.
+3. Tick `atproto_publish` on a note, or choose **Publish to** your publication in its file menu. Untick it, or choose **Unpublish**, to take the post down.
 
 **Copy public link** in the file menu copies a post's URL.
 
