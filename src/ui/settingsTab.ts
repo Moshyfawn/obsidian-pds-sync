@@ -13,9 +13,8 @@ import {
 import type PdsSyncPlugin from "../main";
 import type { EncryptionAction } from "./encryption";
 import { RemoteVaultPage } from "./remoteVault";
-import { issueSummary, type StatusState, type StatusView } from "./statusBar";
+import { issueSummary, type StatusState, statusText } from "./status";
 import { SyncIssuesPage } from "./syncIssues";
-import { timeAgo } from "../util/time";
 import { excludedBy, type SyncMode } from "../vault/rules";
 
 const RULE_KEYS = new Set(["syncRules.mode"]);
@@ -434,29 +433,6 @@ export class PdsSyncSettingTab extends PluginSettingTab {
         },
       ],
     };
-  }
-}
-
-function statusText({ state, progress, error, hold, lastSynced }: StatusView): string {
-  switch (state) {
-    case "syncing":
-      return progress && progress.total > 0
-        ? `Syncing ${progress.done.toLocaleString()} / ${progress.total.toLocaleString()}`
-        : "Syncing…";
-    case "idle":
-      return lastSynced ? `Synced ${timeAgo(lastSynced)}` : "Not synced yet.";
-    case "error":
-      return `Sync failed: ${error}`;
-    case "reconnect":
-      return "Paused until you sign in again.";
-    case "locked":
-      return "Paused until you unlock this vault.";
-    case "held":
-      return hold ? `Paused: ${hold.label.toLowerCase()}.` : "Paused.";
-    case "unsupported":
-      return "Your hosting provider doesn't support spaces yet.";
-    case "off":
-      return "Not connected.";
   }
 }
 

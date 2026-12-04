@@ -14,6 +14,7 @@ import { createVaultKey, unlockWithPassphrase } from "../codec/wraps";
 import type { SyncPorts } from "../engine/engine";
 import { IndexedDbIndexStore, vaultIndexName } from "../indexStore/indexedDb";
 import type PdsSyncPlugin from "../main";
+import type { SyncHold } from "../ui/status";
 import { listPublications } from "../publisher/atproto";
 import { IndexedDbPublishIndex } from "../publisher/indexedDb";
 import { createVaultSpace, listVaultSpaces, SpaceRemote, vaultIdOf } from "../remote/space";
@@ -36,6 +37,7 @@ import { scopedVault } from "./scoped";
 import { type MigrationState, reached, type Scope } from "./store";
 import { FinishMigrationModal, UpgradeWizard } from "./wizard";
 import { errorMessage } from "../util/errors";
+import { plural } from "../util/plural";
 
 const PASSPHRASE_SECRET = "pds-sync-e2ee-passphrase";
 const APP_PASSWORD_SECRET = "pds-sync-app-password";
@@ -113,13 +115,7 @@ export class LegacyUpgrade extends Component {
       this.app.workspace.onLayoutReady(() => void this.startBridge());
       return;
     }
-    this.plugin.setHold({
-      label: "Upgrade needed",
-      message:
-        "Sync is paused until you upgrade to 2.0, which keeps your notes in a private remote vault.",
-      action: "Upgrade to 2.0",
-      run: () => this.openWizard(),
-    });
+    this.plugin.setHold(this.hold(false));
     this.register(
       this.plugin.client.onStateChange((state) => {
         if (state === "signedIn") void this.signedIn();
@@ -135,11 +131,21 @@ export class LegacyUpgrade extends Component {
         console.error("[pds-sync] finishing the upgrade failed:", err),
       );
     }
+    const hold = this.hold(state !== null);
+    if (state) this.plugin.setHold(hold);
     if (this.plugin.client.isLoggedIn) await this.signedIn();
-    new Notice(
-      `PDS Sync: sync is paused until you ${state ? "finish the upgrade" : "upgrade to 2.0"} in Settings → PDS Sync.`,
-      15_000,
-    );
+    new Notice(`PDS Sync: paused until ${hold.pausedUntil} in Settings → PDS Sync.`, 15_000);
+  }
+
+  private hold(started: boolean): SyncHold {
+    const pausedUntil = started ? "you finish the upgrade" : "you upgrade to 2.0";
+    return {
+      label: "Upgrade needed",
+      message: `Sync is paused until ${pausedUntil}, which keeps your notes in a private remote vault.`,
+      pausedUntil,
+      action: "Upgrade to 2.0",
+      run: () => this.openWizard(),
+    };
   }
 
   openWizard(): void {
@@ -539,7 +545,7 @@ export function grantsLegacyDelete(scope: string): boolean {
 }
 
 export function describeFinish({ deleted, changed, unverified, unreadable }: FinishResult): string {
-  const parts = [`${deleted.toLocaleString()} old 1.1 cop${deleted === 1 ? "y" : "ies"} deleted`];
+  const parts = [`${plural(deleted, "old 1.1 copy", "old 1.1 copies")} deleted`];
   if (changed)
     parts.push(`${changed} changed on a 1.1 device meanwhile and will be deleted next time`);
   if (unverified) parts.push(`${unverified} kept because their notes aren't in your remote vault`);

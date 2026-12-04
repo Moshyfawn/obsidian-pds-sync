@@ -5,6 +5,7 @@ import { reached, type Phase, type Scope } from "./store";
 import { QUIET_DAYS } from "./bridge";
 import { describeFinish, type LegacyUpgrade, type VaultChoice } from "./upgrade";
 import { errorMessage } from "../util/errors";
+import { plural } from "../util/plural";
 
 const PHASE_TEXT: Partial<Record<Phase, string>> = {
   reconciled: "Bringing in edits from your other devices",
@@ -148,7 +149,7 @@ export class UpgradeWizard extends StepModal {
     }
     el.empty();
     el.createEl("p", {
-      text: `${count(plan.copied, "note")} copied, ${count(plan.relinked, "published post")} re-linked, 0 deleted.`,
+      text: `${plural(plan.copied, "note")} copied, ${plural(plan.relinked, "published post")} re-linked, 0 deleted.`,
     });
     const details = el.createEl("ul");
     if (plan.restored) {
@@ -156,17 +157,17 @@ export class UpgradeWizard extends StepModal {
         ? `, including ones you deleted here (${plan.pending} queued for deletion)`
         : "";
       details.createEl("li", {
-        text: `${count(plan.restored, "note")} only in your account come back${queued}.`,
+        text: `${plural(plan.restored, "note")} only in your account come back${queued}.`,
       });
     }
     if (plan.conflicts) {
       details.createEl("li", {
-        text: `${count(plan.conflicts, "note")} changed both here and elsewhere get a conflicted copy.`,
+        text: `${plural(plan.conflicts, "note")} changed both here and elsewhere get a conflicted copy.`,
       });
     }
     if (plan.unreadable) {
       details.createEl("li", {
-        text: `${count(plan.unreadable, "note")} couldn't be decrypted with this password and stay as they are.`,
+        text: `${plural(plan.unreadable, "note")} couldn't be decrypted with this password and stay as they are.`,
         cls: "mod-warning",
       });
     }
@@ -258,8 +259,4 @@ function closeButton(el: HTMLElement, close: () => void): void {
 function progressText({ phase, done, total }: MigrationProgress): string {
   const text = PHASE_TEXT[phase] ?? phase;
   return total > 0 ? `${text}: ${done.toLocaleString()} / ${total.toLocaleString()}` : `${text}…`;
-}
-
-function count(n: number, noun: string): string {
-  return `${n.toLocaleString()} ${noun}${n === 1 ? "" : "s"}`;
 }

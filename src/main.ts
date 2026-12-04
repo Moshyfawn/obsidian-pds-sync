@@ -29,13 +29,8 @@ import { Publishing } from "./ui/publishing";
 import { RemoteVaultModal, type VaultConnection } from "./ui/remoteVault";
 import { PdsSyncSettingTab } from "./ui/settingsTab";
 import { SignInModal } from "./ui/signIn";
-import {
-  initialStatus,
-  type StatusState,
-  type StatusView,
-  type SyncHold,
-  SyncStatusBar,
-} from "./ui/statusBar";
+import { initialStatus, type StatusState, type StatusView, type SyncHold } from "./ui/status";
+import { SyncStatusBar } from "./ui/statusBar";
 import { excludedBy } from "./vault/rules";
 import { ObsidianVault } from "./vault/obsidian";
 import { VaultEncryption } from "./vaultEncryption";
@@ -509,8 +504,8 @@ export default class PdsSyncPlugin extends Plugin {
 
   async runSync(reason: SyncReason, quiet = false): Promise<SyncOutcome> {
     if (this.hold) {
-      const action = this.hold.action.charAt(0).toLowerCase() + this.hold.action.slice(1);
-      if (!quiet) new Notice(`Sync is paused until you ${action} in Settings → PDS Sync.`);
+      if (!quiet)
+        new Notice(`Sync is paused until ${this.hold.pausedUntil} in Settings → PDS Sync.`);
       return "paused";
     }
     if (!(await this.ensureLogin(quiet))) {

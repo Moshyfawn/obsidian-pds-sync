@@ -1,5 +1,5 @@
 import { type App, type Setting, SettingGroup, SettingPage } from "obsidian";
-import type { StatusView } from "./statusBar";
+import { issueGroups, type StatusView } from "./status";
 
 export interface SyncIssuesSource {
   readonly status: StatusView;
@@ -32,34 +32,23 @@ export class SyncIssuesPage extends SettingPage {
   }
 
   private render(): void {
-    const { conflicts, tooLarge, unreadable } = this.source.status;
-    const key = JSON.stringify([conflicts, tooLarge, unreadable]);
+    const groups = issueGroups(this.source.status);
+    const key = JSON.stringify(groups);
     if (key === this.shown) return;
     this.shown = key;
     const el = this.containerEl;
     el.empty();
-    if (conflicts.length === 0 && tooLarge.length === 0 && unreadable.length === 0) {
+    if (groups.length === 0) {
       el.createDiv({ cls: "setting-item-description", text: "No sync issues." });
       return;
     }
-    if (conflicts.length > 0) {
-      const group = new SettingGroup(el).setHeading("Conflicted copies");
-      for (const path of conflicts)
-        group.addSetting((setting) => this.openable(setting.setName(path), path));
-    }
-    if (tooLarge.length + unreadable.length > 0) {
-      const group = new SettingGroup(el).setHeading("Skipped files");
-      for (const path of tooLarge)
+    for (const { heading, issues } of groups) {
+      const group = new SettingGroup(el).setHeading(heading);
+      for (const { name, reason, open } of issues)
         group.addSetting((setting) => {
-          setting.setName(path).setDesc("Too large");
-        });
-      for (const { path } of unreadable)
-        group.addSetting((setting) => {
-          if (path) setting.setName(path).setDesc("Couldn't be read");
-          else
-            setting
-              .setName("A file that couldn't be read")
-              .setDesc("Details are in the developer console.");
+          setting.setName(name);
+          if (reason) setting.setDesc(reason);
+          if (open) this.openable(setting, open);
         });
     }
   }
