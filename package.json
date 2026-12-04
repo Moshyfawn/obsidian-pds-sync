@@ -40,7 +40,7 @@
     "fake-indexeddb": "6.2.8",
     "fast-check": "4.11.0",
     "obsidian": "1.13.1",
-    "typescript": "6.0.3",
+    "typescript": "7.0.2",
     "typescript-eslint": "8.74.0"
   },
   "overrides": {
