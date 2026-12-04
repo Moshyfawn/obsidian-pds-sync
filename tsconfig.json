@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "module": "ESNext",
+    "noEmit": true,
     "target": "ES2022",
     "moduleResolution": "Bundler",
     "allowJs": true,
@@ -15,5 +16,5 @@
     "lib": ["DOM", "ES2022"],
     "types": ["bun"]
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "*.config.mjs"]
 }

@@ -1,6 +1,7 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import esX from "eslint-plugin-es-x";
 import obsidianmd from "eslint-plugin-obsidianmd";
+import oxlint from "eslint-plugin-oxlint";
 
 export default defineConfig([
   globalIgnores(["main.js", "*.config.mjs", "**/*.test.ts"]),
@@ -13,4 +14,5 @@ export default defineConfig([
       esX.configs["flat/restrict-to-es2022-intl-api"],
     ],
   },
+  ...(await oxlint.buildFromConfigFile("./.oxlintrc.json")),
 ]);
