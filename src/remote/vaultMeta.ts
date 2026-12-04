@@ -8,70 +8,90 @@ import { supported, vaultIdOf } from "./space";
 export type CodecMode = "encrypting" | "plain";
 
 export type VaultMeta =
-	| { codec: "plain"; name: string; wraps: KeyWrap[] }
-	| { codec: "encrypting"; sealedName: Uint8Array; wraps: KeyWrap[]; changingFrom?: "plain" };
+  | { codec: "plain"; name: string; wraps: KeyWrap[] }
+  | { codec: "encrypting"; sealedName: Uint8Array; wraps: KeyWrap[]; changingFrom?: "plain" };
 
 const RKEY = "self";
 
 export function readVaultMeta(client: AtpClient, space: SpaceRef): Promise<VaultMeta | null> {
-	return supported(async () => {
-		const record = await client.getRecord({ space, collection: VAULT_META_COLLECTION, rkey: RKEY });
-		return record ? parseVaultMeta(record.value) : null;
-	});
+  return supported(async () => {
+    const record = await client.getRecord({ space, collection: VAULT_META_COLLECTION, rkey: RKEY });
+    return record ? parseVaultMeta(record.value) : null;
+  });
 }
 
 export function writeVaultMeta(client: AtpClient, space: SpaceRef, meta: VaultMeta): Promise<void> {
-	return supported(async () => {
-		await client.putRecord({ space, collection: VAULT_META_COLLECTION, rkey: RKEY, record: toRecord(meta) });
-	});
+  return supported(async () => {
+    await client.putRecord({
+      space,
+      collection: VAULT_META_COLLECTION,
+      rkey: RKEY,
+      record: toRecord(meta),
+    });
+  });
 }
 
 export function spaceHasFiles(client: AtpClient, space: SpaceRef): Promise<boolean> {
-	return supported(async () => {
-		const page = await client.listRecords({ space, collection: FILE_COLLECTION, limit: 1 });
-		return page.records.length > 0;
-	});
+  return supported(async () => {
+    const page = await client.listRecords({ space, collection: FILE_COLLECTION, limit: 1 });
+    return page.records.length > 0;
+  });
 }
 
-export async function sealVaultName(vaultKey: Uint8Array, space: SpaceRef, name: string): Promise<Uint8Array> {
-	return seal(await importAesKey(vaultKey), new TextEncoder().encode(name), nameAad(space));
+export async function sealVaultName(
+  vaultKey: Uint8Array,
+  space: SpaceRef,
+  name: string,
+): Promise<Uint8Array> {
+  return seal(await importAesKey(vaultKey), new TextEncoder().encode(name), nameAad(space));
 }
 
-export async function openVaultName(vaultKey: Uint8Array, space: SpaceRef, sealed: Uint8Array): Promise<string> {
-	return new TextDecoder().decode(await open(await importAesKey(vaultKey), sealed, nameAad(space)));
+export async function openVaultName(
+  vaultKey: Uint8Array,
+  space: SpaceRef,
+  sealed: Uint8Array,
+): Promise<string> {
+  return new TextDecoder().decode(await open(await importAesKey(vaultKey), sealed, nameAad(space)));
 }
 
 function nameAad(space: SpaceRef): Uint8Array<ArrayBuffer> {
-	return associatedData(vaultIdOf(space), RKEY, "name");
+  return associatedData(vaultIdOf(space), RKEY, "name");
 }
 
 function toRecord(meta: VaultMeta): Record<string, unknown> {
-	const common = { $type: VAULT_META_COLLECTION, codec: meta.codec, wraps: meta.wraps };
-	return meta.codec === "plain"
-		? { ...common, name: meta.name }
-		: {
-				...common,
-				sealedName: { $bytes: toBase64(meta.sealedName) },
-				...(meta.changingFrom && { changingFrom: meta.changingFrom }),
-			};
+  const common = { $type: VAULT_META_COLLECTION, codec: meta.codec, wraps: meta.wraps };
+  return meta.codec === "plain"
+    ? { ...common, name: meta.name }
+    : {
+        ...common,
+        sealedName: { $bytes: toBase64(meta.sealedName) },
+        ...(meta.changingFrom && { changingFrom: meta.changingFrom }),
+      };
 }
 
 function parseVaultMeta(value: Record<string, unknown>): VaultMeta {
-	const wraps = Array.isArray(value.wraps) ? value.wraps.filter(isWrap) : [];
-	if (value.codec === "plain") {
-		return { codec: "plain", name: typeof value.name === "string" ? value.name : "", wraps };
-	}
-	if (value.codec === "encrypting") {
-		const sealed = (value.sealedName as { $bytes?: unknown } | undefined)?.$bytes;
-		if (typeof sealed !== "string") throw new Error("Malformed vault record: no name");
-		const changing = value.changingFrom === "plain" ? { changingFrom: "plain" as const } : {};
-		return { codec: "encrypting", sealedName: fromBase64(sealed), wraps, ...changing };
-	}
-	throw new Error("This vault uses a format this version of PDS Sync can't read. Update the plugin.");
+  const wraps = Array.isArray(value.wraps) ? value.wraps.filter(isWrap) : [];
+  if (value.codec === "plain") {
+    return { codec: "plain", name: typeof value.name === "string" ? value.name : "", wraps };
+  }
+  if (value.codec === "encrypting") {
+    const sealed = (value.sealedName as { $bytes?: unknown } | undefined)?.$bytes;
+    if (typeof sealed !== "string") throw new Error("Malformed vault record: no name");
+    const changing = value.changingFrom === "plain" ? { changingFrom: "plain" as const } : {};
+    return { codec: "encrypting", sealedName: fromBase64(sealed), wraps, ...changing };
+  }
+  throw new Error(
+    "This vault uses a format this version of PDS Sync can't read. Update the plugin.",
+  );
 }
 
 function isWrap(w: unknown): w is KeyWrap {
-	if (typeof w !== "object" || w === null) return false;
-	const { kind, params, wrapped } = w as Record<string, unknown>;
-	return typeof kind === "string" && typeof params === "object" && params !== null && typeof wrapped === "string";
+  if (typeof w !== "object" || w === null) return false;
+  const { kind, params, wrapped } = w as Record<string, unknown>;
+  return (
+    typeof kind === "string" &&
+    typeof params === "object" &&
+    params !== null &&
+    typeof wrapped === "string"
+  );
 }

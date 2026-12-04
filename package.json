@@ -2,26 +2,27 @@
   "name": "obsidian-pds-sync",
   "version": "2.0.0",
   "description": "Sync your Obsidian vault to an atproto PDS.",
-  "type": "module",
-  "main": "main.js",
-  "packageManager": "bun@1.4.5",
-  "scripts": {
-    "dev": "bun esbuild.config.mjs",
-    "build": "tsc -noEmit -skipLibCheck && bun esbuild.config.mjs production",
-    "typecheck": "tsc -noEmit -skipLibCheck",
-    "lint": "eslint --max-warnings 0 .",
-    "test": "bun test",
-    "audit": "bun audit --prod --audit-level=high",
-    "test:contract": "bun test contract"
-  },
   "keywords": [
-    "obsidian",
     "atproto",
+    "obsidian",
     "pds",
     "standard.site",
     "sync"
   ],
   "license": "MIT",
+  "type": "module",
+  "main": "main.js",
+  "scripts": {
+    "dev": "bun esbuild.config.mjs",
+    "build": "tsc -noEmit -skipLibCheck && bun esbuild.config.mjs production",
+    "typecheck": "tsc -noEmit -skipLibCheck",
+    "lint": "oxlint && eslint --max-warnings 0 .",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "test": "bun test",
+    "audit": "bun audit --prod --audit-level=high",
+    "test:contract": "bun test contract"
+  },
   "dependencies": {
     "@atcute/client": "5.1.2",
     "@atcute/identity-resolver": "2.0.2",
@@ -36,10 +37,15 @@
     "@types/node": "^22.0.0",
     "esbuild": "0.28.2",
     "eslint": "10.15.0",
+    "eslint-plugin-es-x": "10.1.0",
     "eslint-plugin-obsidianmd": "0.6.0",
+    "eslint-plugin-oxlint": "1.95.0",
     "fake-indexeddb": "6.2.8",
     "fast-check": "4.11.0",
     "obsidian": "1.13.1",
+    "oxfmt": "0.80.0",
+    "oxlint": "1.95.0",
+    "oxlint-tsgolint": "7.0.2008",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0"
   },
@@ -47,5 +53,6 @@
     "eslint-plugin-n": "17.24.0",
     "moment": "2.31.0"
   },
+  "packageManager": "bun@1.4.5",
   "trustedDependencies": []
 }

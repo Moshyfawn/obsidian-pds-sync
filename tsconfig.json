@@ -1,7 +1,8 @@
 {
   "compilerOptions": {
     "module": "ESNext",
-    "target": "ES2021",
+    "noEmit": true,
+    "target": "ES2022",
     "moduleResolution": "Bundler",
     "allowJs": true,
     "noImplicitAny": true,
@@ -12,8 +13,8 @@
     "isolatedModules": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
-    "lib": ["DOM", "ES2021", "ES2022.Intl"],
+    "lib": ["DOM", "ES2022"],
     "types": ["bun"]
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "*.config.mjs"]
 }

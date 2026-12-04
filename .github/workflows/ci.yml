@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        task: [typecheck, lint, test, audit]
+        task: [typecheck, lint, "format:check", test, audit]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
