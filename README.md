@@ -24,8 +24,8 @@ atproto_publish: true
 
 ## Getting started
 
-1. **Install.** Download `main.js` and `manifest.json` from the [latest release](https://github.com/Moshyfawn/obsidian-pds-sync/releases), put them in `<vault>/.obsidian/plugins/pds-sync/`, and enable **PDS Sync** in **Settings → Community plugins**.
-2. **Sign in.** In **Settings → PDS Sync**, enter your Bluesky or other Atmosphere handle and select **Sign in**. On a phone, select **Open sign-in page** next. Your browser opens, then returns you to Obsidian.
+1. **Install.** In **Settings → Community plugins**, browse for **PDS Sync**, install it and enable it.
+2. **Sign in.** In **Settings → PDS Sync**, enter your Bluesky or other Atmosphere handle and select **Sign in**. Your browser opens, then returns you to Obsidian.
 3. **Connect the vault.** Open **Remote vault**, create a new vault, set an encryption password and save the recovery key.
 4. **Add another device.** Install and sign in there, open **Remote vault**, connect the same vault and enter your encryption password once.
 

@@ -13,7 +13,7 @@ import {
 import type PdsSyncPlugin from "../main";
 import type { EncryptionAction } from "./encryption";
 import { encryptionLabel, RemoteVaultPage } from "./remoteVault";
-import { issueSummary, type StatusState, statusText } from "./status";
+import { issueCount, type StatusState, statusText } from "./status";
 import type { SignInLink } from "./signIn";
 import { SyncIssuesPage } from "./syncIssues";
 import { excludedBy, type SyncMode } from "../vault/rules";
@@ -44,7 +44,7 @@ export class PdsSyncSettingTab extends PluginSettingTab {
   icon = "refresh-cw";
   private readonly signIn: SignInLink;
   private readonly handleChanged = debounce(() => this.signIn.prefetch(), 800, true);
-  private issues = "";
+  private issues = 0;
 
   constructor(
     app: App,
@@ -56,7 +56,7 @@ export class PdsSyncSettingTab extends PluginSettingTab {
   }
 
   private issuesChanged(): void {
-    const issues = issueSummary(this.plugin.status);
+    const issues = issueCount(this.plugin.status);
     if (issues === this.issues) return;
     this.issues = issues;
     this.update();
@@ -144,14 +144,19 @@ export class PdsSyncSettingTab extends PluginSettingTab {
 
   private yourAccount(): SettingGroupItem[] {
     const { client } = this.plugin;
+    const account: SettingGroupItem = {
+      name: "Your account",
+      render: (setting) => this.renderAccount(setting),
+    };
+    if (client.state !== "signedOut") return [account];
     return [
       {
         name: "Handle",
         desc: "Your Bluesky or other Atmosphere handle.",
-        visible: () => client.state === "signedOut" && !this.signIn.pending,
+        visible: () => !this.signIn.pending,
         control: { type: "text", key: "identifier", placeholder: "alice.bsky.social" },
       },
-      { name: "Your account", render: (setting) => this.renderAccount(setting) },
+      account,
     ];
   }
 
@@ -238,8 +243,8 @@ export class PdsSyncSettingTab extends PluginSettingTab {
     return {
       type: "page",
       name: "Sync issues",
-      visible: () => issueSummary(plugin.status) !== "",
-      displayValue: () => issueSummary(plugin.status),
+      visible: () => issueCount(plugin.status) > 0,
+      displayValue: () => issueCount(plugin.status).toLocaleString(),
       status: "warning",
       page: () => new SyncIssuesPage(this.app, plugin),
     };
