@@ -6,8 +6,8 @@ import { errorMessage } from "../util/errors";
 export class RepairPublicationModal extends Modal {
   constructor(
     app: App,
-    private name: string,
-    private repair: () => Promise<PublicationOption>,
+    private readonly name: string,
+    private readonly repair: () => Promise<PublicationOption>,
   ) {
     super(app);
   }

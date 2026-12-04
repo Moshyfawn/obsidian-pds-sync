@@ -9,11 +9,11 @@ interface Move {
 const key = (from: string, to: string) => `${from}\n${to}`;
 
 export class RenameLog {
-  private moves: Move[] = [];
-  private own = new Set<string>();
-  private unwatch: () => void;
+  private readonly moves: Move[] = [];
+  private readonly own = new Set<string>();
+  private readonly unwatch: () => void;
 
-  constructor(private vault: Vault) {
+  constructor(private readonly vault: Vault) {
     this.unwatch = vault.watch((change) => {
       if (change.type !== "rename") return;
       if (this.own.delete(key(change.oldPath, change.path))) return;

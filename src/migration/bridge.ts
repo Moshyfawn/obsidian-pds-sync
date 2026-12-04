@@ -115,7 +115,13 @@ async function catchUp(ctx: Context, listing: LegacyListing): Promise<number> {
     if (existing !== text) {
       if (at !== null && row?.local && (await sha256Hex(existing ?? "")) === row.local) {
         await writeText(ctx.files, path, text);
-      } else if (at !== null) {
+      } else if (at === null) {
+        path = availablePath(path, await takenPaths());
+        text = migratedText(ctx, note, path);
+        local = await sha256Hex(text);
+        (await takenPaths()).add(path);
+        await writeText(ctx.files, path, text);
+      } else {
         copy = await conflictCopy(
           ctx.files,
           path,
@@ -125,12 +131,6 @@ async function catchUp(ctx: Context, listing: LegacyListing): Promise<number> {
           legacyDate(ctx, note.updatedAt),
         );
         local = null;
-      } else {
-        path = availablePath(path, await takenPaths());
-        text = migratedText(ctx, note, path);
-        local = await sha256Hex(text);
-        (await takenPaths()).add(path);
-        await writeText(ctx.files, path, text);
       }
     }
     await ctx.store.map({

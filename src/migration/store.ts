@@ -52,7 +52,7 @@ export function reached(state: MigrationState | null, phase: Phase): boolean {
 
 export class MemoryMigrationStore implements MigrationStore {
   private saved: MigrationState | null = null;
-  private rows = new Map<string, MappedNote>();
+  private readonly rows = new Map<string, MappedNote>();
 
   async state(): Promise<MigrationState | null> {
     return this.saved && { ...this.saved };

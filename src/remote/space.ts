@@ -20,8 +20,8 @@ export class SpaceRemote implements Remote {
   private limit: Promise<number> | null = null;
 
   constructor(
-    private client: AtpClient,
-    private space: SpaceRef,
+    private readonly client: AtpClient,
+    private readonly space: SpaceRef,
   ) {}
 
   put(rkey: string, payload: Payload): Promise<void> {

@@ -32,8 +32,8 @@ const TITLES: Record<EncryptionAction, string> = {
 export class EncryptionModal extends StepModal {
   constructor(
     app: App,
-    private host: EncryptionHost,
-    private action: EncryptionAction,
+    private readonly host: EncryptionHost,
+    private readonly action: EncryptionAction,
   ) {
     super(app);
   }

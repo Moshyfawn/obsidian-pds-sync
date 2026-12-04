@@ -6,7 +6,7 @@ const NOTES = "notes";
 const SELF = "self";
 
 export class IndexedDbMigrationStore implements MigrationStore {
-  private db: Database;
+  private readonly db: Database;
 
   constructor(name: string) {
     this.db = new Database(name, (db) => {

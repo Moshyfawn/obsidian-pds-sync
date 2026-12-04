@@ -4,11 +4,11 @@ import { type Codec, type RecordState, blobsOf } from "./codec";
 import { openEnvelope, sealEnvelope } from "./envelope";
 
 export class EncryptingCodec implements Codec {
-  private key: Promise<CryptoKey>;
+  private readonly key: Promise<CryptoKey>;
 
   constructor(
     vaultKey: Uint8Array,
-    private vaultId: string,
+    private readonly vaultId: string,
   ) {
     this.key = importAesKey(vaultKey);
   }

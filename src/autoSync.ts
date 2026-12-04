@@ -18,9 +18,9 @@ export class AutoSync {
   private failures = 0;
 
   constructor(
-    private sync: (reason: SyncReason) => Promise<SyncOutcome>,
-    private timing: () => AutoSyncTiming,
-    private resumeAt: () => number = () => 0,
+    private readonly sync: (reason: SyncReason) => Promise<SyncOutcome>,
+    private readonly timing: () => AutoSyncTiming,
+    private readonly resumeAt: () => number = () => 0,
   ) {}
 
   start(): void {

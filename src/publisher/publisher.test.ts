@@ -122,14 +122,14 @@ const block: fc.Arbitrary<Piece> = fc.oneof(
     ),
   },
   fc.tuple(fc.integer({ min: 1, max: 6 }), line).map(
-    ([level, text]) =>
+    ([level, piece]) =>
       (n: Note) =>
-        `${"#".repeat(level)} ${text(n)}`,
+        `${"#".repeat(level)} ${piece(n)}`,
   ),
   fc.tuple(line, fc.constantFrom("===", "---")).map(
-    ([text, rule]) =>
+    ([piece, rule]) =>
       (n: Note) =>
-        `${text(n)}\n${rule}`,
+        `${piece(n)}\n${rule}`,
   ),
   listItems.map((items: Item[]) => (n: Note) => {
     let depth = 0;
@@ -329,7 +329,7 @@ async function publish(vault: MemoryVault, renderer: Renderer, blobs: MemoryBlob
   return { records: [...documents.records.values()], status: statuses.at(-1) };
 }
 
-describe.each(renderers)("publication images (%s)", (name, renderer) => {
+describe.each(renderers)("publication images (%s)", (kind, renderer) => {
   test("embeds and the cover render from uploaded blobs, and an oversized image is skipped", async () => {
     const vault = new MemoryVault();
     await vault.write("Posts/Pictures.md", text(PICTURES));
@@ -349,7 +349,7 @@ describe.each(renderers)("publication images (%s)", (name, renderer) => {
     for (const ref of refs) expect(blobs.uploads.get(ref.ref.$link)?.mimeType).toBe(ref.mimeType);
     const photo = refs.find((ref) => ref.size === PHOTO.length);
     expect(photo).toBeDefined();
-    if (name === "leaflet") {
+    if (kind === "leaflet") {
       const blocks = (
         record.content as { pages: { blocks: { block: Record<string, unknown> }[] }[] }
       ).pages[0].blocks;

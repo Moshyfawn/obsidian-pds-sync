@@ -18,7 +18,7 @@ const shown = (changes: RemoteChanges) =>
 
 interface Subject {
   remote: Remote;
-  resetLog(): Promise<void>;
+  resetLog: () => Promise<void>;
 }
 
 function remoteContract(
@@ -51,7 +51,9 @@ function remoteContract(
 
         const listing = await remote.listAll();
         expect(
-          listing.records.map((r) => [r.rkey, new TextDecoder().decode(r.payload.bytes)]).sort(),
+          listing.records
+            .map((r) => [r.rkey, new TextDecoder().decode(r.payload.bytes)])
+            .sort(([a], [b]) => a.localeCompare(b)),
         ).toEqual([
           ["a", "a2"],
           ["b", "b1"],
@@ -88,7 +90,7 @@ function remoteContract(
         await remote.put("with-blob", payload("header", [ref]));
 
         const changes = await remote.changesSince(before);
-        const op = !changes.truncated ? changes.ops.find((o) => o.rkey === "with-blob") : undefined;
+        const op = changes.truncated ? undefined : changes.ops.find((o) => o.rkey === "with-blob");
         expect(op?.type === "put" && op.payload.blobs).toEqual([ref]);
         const listed = (await remote.listAll()).records.find((r) => r.rkey === "with-blob");
         expect(listed?.payload.blobs).toEqual([ref]);

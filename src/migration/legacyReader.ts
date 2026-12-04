@@ -49,8 +49,8 @@ function markpubText(content: unknown): string | null {
 
 export class AtprotoLegacySource implements LegacySource {
   constructor(
-    private client: AtpClient,
-    private key: CryptoKey,
+    private readonly client: AtpClient,
+    private readonly key: CryptoKey,
   ) {}
 
   async notes(): Promise<LegacyListing> {

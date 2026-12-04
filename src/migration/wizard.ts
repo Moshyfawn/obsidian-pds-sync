@@ -18,7 +18,7 @@ export class UpgradeWizard extends StepModal {
 
   constructor(
     app: App,
-    private upgrade: LegacyUpgrade,
+    private readonly upgrade: LegacyUpgrade,
   ) {
     super(app);
   }
@@ -216,7 +216,7 @@ export class UpgradeWizard extends StepModal {
 export class FinishMigrationModal extends StepModal {
   constructor(
     app: App,
-    private upgrade: LegacyUpgrade,
+    private readonly upgrade: LegacyUpgrade,
   ) {
     super(app);
   }

@@ -14,8 +14,8 @@ import { type Vault, type VaultChange, type VaultFile, VanishedFile } from "./va
 
 export class ObsidianVault implements Vault {
   constructor(
-    private app: App,
-    private rules: () => SyncRules,
+    private readonly app: App,
+    private readonly rules: () => SyncRules,
   ) {}
 
   async list(): Promise<VaultFile[]> {

@@ -2,9 +2,9 @@ export class Database {
   private db: Promise<IDBDatabase> | null = null;
 
   constructor(
-    private name: string,
-    private upgrade: (db: IDBDatabase) => void,
-    private version = 1,
+    private readonly name: string,
+    private readonly upgrade: (db: IDBDatabase) => void,
+    private readonly version = 1,
   ) {}
 
   async request<T>(

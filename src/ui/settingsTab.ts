@@ -334,8 +334,8 @@ function stored(key: string, value: unknown): unknown {
 class FolderPicker extends FuzzySuggestModal<TFolder> {
   constructor(
     app: App,
-    private chosen: string[],
-    private pick: (folder: TFolder) => Promise<void>,
+    private readonly chosen: string[],
+    private readonly pick: (folder: TFolder) => Promise<void>,
   ) {
     super(app);
     this.setPlaceholder("Choose a folder to sync");

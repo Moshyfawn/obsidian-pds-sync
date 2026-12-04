@@ -4,7 +4,7 @@ import type { PublishedEntry, PublishIndex } from "./publisher";
 const DOCUMENTS = "documents";
 
 export class IndexedDbPublishIndex implements PublishIndex {
-  private db: Database;
+  private readonly db: Database;
 
   constructor(name: string) {
     this.db = new Database(name, (db) => db.createObjectStore(DOCUMENTS, { keyPath: "rkey" }));

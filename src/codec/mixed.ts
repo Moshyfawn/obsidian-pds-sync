@@ -2,13 +2,13 @@ import type { Payload } from "../remote/remote";
 import { type Codec, type RecordState, blobsOf } from "./codec";
 
 export class MixedCodec implements Codec {
-  private readers: Codec[];
-  private blobReaders = new Map<string, Codec>();
+  private readonly readers: Codec[];
+  private readonly blobReaders = new Map<string, Codec>();
 
   constructor(
-    private writer: Codec,
+    private readonly writer: Codec,
     others: Codec[],
-    private admits: (reader: Codec) => boolean = () => true,
+    private readonly admits: (reader: Codec) => boolean = () => true,
   ) {
     this.readers = [writer, ...others];
   }

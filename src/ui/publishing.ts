@@ -55,12 +55,12 @@ export class Publishing {
   private repairing = false;
   private running: Promise<unknown> = Promise.resolve();
   private reportedSkips = new Set<string>();
-  private scheduled = debounce(() => void this.reconcile(true), 5000, true);
+  private readonly scheduled = debounce(() => void this.reconcile(true), 5000, true);
 
   constructor(
-    private host: PublishingHost,
-    private vault: Vault,
-    private files: Vault,
+    private readonly host: PublishingHost,
+    private readonly vault: Vault,
+    private readonly files: Vault,
   ) {}
 
   load(): void {

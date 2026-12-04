@@ -169,7 +169,7 @@ describe.each(codecs)("%s codec", (_name, codec) => {
     }
     expect(remote.uploads).toBe(3);
     const { records } = await remote.listAll();
-    expect(records.map((r) => r.payload.blobs.length).sort()).toEqual([0, 1, 1]);
+    expect(records.map((r) => r.payload.blobs.length).sort((x, y) => x - y)).toEqual([0, 1, 1]);
     for (const record of records) expect(record.payload.bytes.length).toBeLessThan(KiB);
     expect(
       statuses.filter((s) => s.state === "idle").map((s) => s.state === "idle" && s.tooLarge),
@@ -339,7 +339,7 @@ describe("changing encryption", () => {
   const attachment = randomBytes(100 * KiB);
 
   const switchTo = (device: Device, remote: MemoryRemote, name: string, codec: Codec) => {
-    device.engine.dispose();
+    void device.engine.dispose();
     device.engine = createSyncEngine(
       { vault: device.vault, remote, index: device.index, codec },
       { deviceName: name },

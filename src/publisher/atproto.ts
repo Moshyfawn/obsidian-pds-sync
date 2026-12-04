@@ -5,7 +5,7 @@ import type { Blobs, Documents, ListedDocument, Publication } from "./publisher"
 const FALLBACK_BLOB_LIMIT = 5 * 1024 * 1024;
 
 export class AtprotoDocuments implements Documents {
-  constructor(private client: AtpClient) {}
+  constructor(private readonly client: AtpClient) {}
 
   async put(rkey: string, record: Record<string, unknown>): Promise<void> {
     await this.client.putRecord({ collection: DOCUMENT_COLLECTION, rkey, record });
@@ -28,7 +28,7 @@ export class AtprotoDocuments implements Documents {
 export class AtprotoBlobs implements Blobs {
   private max: Promise<number> | null = null;
 
-  constructor(private client: AtpClient) {}
+  constructor(private readonly client: AtpClient) {}
 
   limit(): Promise<number> {
     if (!this.max) {

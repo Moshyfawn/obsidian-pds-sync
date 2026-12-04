@@ -68,7 +68,7 @@ export class MarkpubRenderer implements Renderer {
 function imageFacets(markdown: string, images: Map<string, BlobRef>): Record<string, unknown>[] {
   const encoder = new TextEncoder();
   const facets: { byteStart: number; facet: Record<string, unknown> }[] = [];
-  for (const [snippet, image] of images) {
+  for (const [snippet, blob] of images) {
     for (
       let at = markdown.indexOf(snippet);
       at >= 0;
@@ -76,7 +76,7 @@ function imageFacets(markdown: string, images: Map<string, BlobRef>): Record<str
     ) {
       const byteStart = encoder.encode(markdown.slice(0, at)).length;
       const index = { byteStart, byteEnd: byteStart + encoder.encode(snippet).length };
-      facets.push({ byteStart, facet: { $type: IMAGE_FACET, index, image } });
+      facets.push({ byteStart, facet: { $type: IMAGE_FACET, index, image: blob } });
     }
   }
   return facets.sort((a, b) => a.byteStart - b.byteStart).map(({ facet }) => facet);

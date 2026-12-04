@@ -37,7 +37,7 @@ export class VaultEncryption implements EncryptionHost {
   private ops: Promise<unknown> = Promise.resolve();
   private plainAllowed = false;
 
-  constructor(private host: VaultEncryptionHost) {}
+  constructor(private readonly host: VaultEncryptionHost) {}
 
   vaultKey(space = this.host.space()): Uint8Array | null {
     if (!space) return null;
@@ -126,9 +126,9 @@ export class VaultEncryption implements EncryptionHost {
       if (key && name === null) writeSecret(app, vaultKeySecretId(vaultIdOf(space)), "");
       await this.adopt("encrypting", name ?? settings.vaultName);
       new Notice(
-        name !== null
-          ? "PDS Sync: encryption was turned on for this vault on another device."
-          : "PDS Sync: this vault's encryption changed on another device. Unlock it in PDS Sync settings to keep syncing.",
+        name === null
+          ? "PDS Sync: this vault's encryption changed on another device. Unlock it in PDS Sync settings to keep syncing."
+          : "PDS Sync: encryption was turned on for this vault on another device.",
         10_000,
       );
     });

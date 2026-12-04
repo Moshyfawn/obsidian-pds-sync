@@ -40,8 +40,8 @@ type CreatedKey = Awaited<ReturnType<typeof createVaultKey>>;
 export class ConnectVaultModal extends StepModal {
   constructor(
     app: App,
-    private client: AtpClient,
-    private opts: ConnectVaultOptions,
+    private readonly client: AtpClient,
+    private readonly opts: ConnectVaultOptions,
   ) {
     super(app);
   }

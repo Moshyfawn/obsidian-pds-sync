@@ -62,10 +62,10 @@ export default class PdsSyncPlugin extends Plugin {
   private reportedTooLarge = "";
   private rescanEpoch = 0;
   private encryption!: VaultEncryption;
-  private syncSteps = new Set<SyncStep>();
+  private readonly syncSteps = new Set<SyncStep>();
   readonly settingsSections = new Set<SettingsSection>();
-  private authorizedListeners = new Set<() => void>();
-  private refreshConflictsSoon = debounce(() => void this.refreshConflicts(), 500, true);
+  private readonly authorizedListeners = new Set<() => void>();
+  private readonly refreshConflictsSoon = debounce(() => void this.refreshConflicts(), 500, true);
 
   async onload(): Promise<void> {
     await this.loadSettings();

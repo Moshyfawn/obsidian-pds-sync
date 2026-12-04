@@ -349,8 +349,8 @@ function readNote(
   data: Uint8Array,
   parseYaml: (yaml: string) => unknown,
 ): Note | null | "unreadable" {
-  const text = new TextDecoder().decode(data);
-  const match = /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/.exec(text);
+  const source = new TextDecoder().decode(data);
+  const match = /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/.exec(source);
   if (!match) return null;
   let frontmatter: unknown;
   try {
@@ -362,7 +362,7 @@ function readNote(
   if (typeof frontmatter !== "object" || Array.isArray(frontmatter)) return "unreadable";
   return {
     path,
-    body: text.slice(match[0].length),
+    body: source.slice(match[0].length),
     frontmatter: frontmatter as Record<string, unknown>,
   };
 }

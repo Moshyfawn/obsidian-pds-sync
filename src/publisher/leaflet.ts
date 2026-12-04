@@ -309,16 +309,16 @@ function cells(row: string): string[] {
 }
 
 function splitUnescapedPipes(row: string): string[] {
-  const cells: string[] = [];
+  const parts: string[] = [];
   let start = 0;
   for (let i = 0; i < row.length; i++) {
     if (row[i] === "|" && row[i - 1] !== "\\") {
-      cells.push(row.slice(start, i));
+      parts.push(row.slice(start, i));
       start = i + 1;
     }
   }
-  cells.push(row.slice(start));
-  return cells;
+  parts.push(row.slice(start));
+  return parts;
 }
 
 function quoteBlocks(lines: string[], inline: (text: string) => RichText): Block[] {
@@ -354,7 +354,7 @@ function listBlocks(lines: string[], inline: (text: string) => RichText): Block[
     const node: ListItem = {
       indent,
       ordered: item[3] !== undefined,
-      start: item[3] !== undefined ? Number(item[3]) : 1,
+      start: item[3] === undefined ? 1 : Number(item[3]),
       checked: item[4] === undefined ? null : item[4] !== " ",
       lines: [item[5]?.trim() ?? ""],
       children: [],

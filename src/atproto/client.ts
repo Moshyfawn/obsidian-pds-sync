@@ -115,9 +115,9 @@ export class AtpClient {
   #did: string | null = null;
   #handle: string | null = null;
   #state: SessionState = "signedOut";
-  private listeners = new Set<(state: SessionState) => void>();
+  private readonly listeners = new Set<(state: SessionState) => void>();
   #rateLimitedUntil: Date | null = null;
-  private rateLimitListeners = new Set<(until: Date | null) => void>();
+  private readonly rateLimitListeners = new Set<(until: Date | null) => void>();
 
   constructor(storageName: string | null) {
     if (storageName === null) return;

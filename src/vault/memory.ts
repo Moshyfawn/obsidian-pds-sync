@@ -2,14 +2,14 @@ import { safePath } from "./paths";
 import { type Vault, type VaultChange, type VaultFile, VanishedFile } from "./vault";
 
 export class MemoryVault implements Vault {
-  private files = new Map<string, Uint8Array>();
-  private mtimes = new Map<string, number>();
+  private readonly files = new Map<string, Uint8Array>();
+  private readonly mtimes = new Map<string, number>();
   private clock = 0;
-  private listeners = new Set<(change: VaultChange) => void>();
+  private readonly listeners = new Set<(change: VaultChange) => void>();
 
   constructor(
-    private rules: (path: string, data: Uint8Array) => boolean = () => true,
-    private configDir = "",
+    private readonly rules: (path: string, data: Uint8Array) => boolean = () => true,
+    private readonly configDir = "",
   ) {}
 
   async list(): Promise<VaultFile[]> {

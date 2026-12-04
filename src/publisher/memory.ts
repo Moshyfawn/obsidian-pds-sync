@@ -3,7 +3,7 @@ import { blobCid } from "../util/cid";
 import type { Blobs, Documents, ListedDocument, PublishedEntry, PublishIndex } from "./publisher";
 
 export class MemoryPublishIndex implements PublishIndex {
-  private byRkey = new Map<string, PublishedEntry>();
+  private readonly byRkey = new Map<string, PublishedEntry>();
 
   async entries(): Promise<PublishedEntry[]> {
     return [...this.byRkey.values()].map((e) => ({ ...e }));
@@ -42,7 +42,7 @@ export class MemoryDocuments implements Documents {
 export class MemoryBlobs implements Blobs {
   static readonly URL = "https://pds.example/xrpc/com.atproto.sync.getBlob";
   readonly uploads = new Map<string, { bytes: Uint8Array; mimeType: string }>();
-  private max: number;
+  private readonly max: number;
 
   constructor(opts: { limit?: number } = {}) {
     this.max = opts.limit ?? 5 * 1024 * 1024;

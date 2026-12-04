@@ -80,7 +80,7 @@ const RUNS: Partial<Record<Phase, (ctx: Context) => Promise<void>>> = {
 };
 
 export async function migrate(ports: MigrationPorts, options: MigrationOptions): Promise<void> {
-  let state = await ports.store.state();
+  const state = await ports.store.state();
   if (!state?.scope || PHASES.indexOf(state.phase) < PHASES.indexOf("spaceCreated")) {
     throw new Error("Create the vault space and choose what to sync first.");
   }
@@ -90,8 +90,7 @@ export async function migrate(ports: MigrationPorts, options: MigrationOptions):
     if (!run) break;
     ctx.onProgress?.({ phase, done: 0, total: 0 });
     await run(ctx);
-    state = { ...state, phase };
-    await ports.store.setState(state);
+    await ports.store.setState({ ...state, phase });
   }
 }
 
@@ -168,9 +167,7 @@ async function reconcile(ctx: Context): Promise<void> {
       await writeText(ctx.files, path, legacyNoteText(remote, stamp, ctx.yaml));
     } else if (local.index?.cid === remote.cid) {
       continue;
-    } else if (!(await changedLocally(local))) {
-      await writeText(ctx.files, local.path, legacyNoteText(remote, stamp, ctx.yaml));
-    } else {
+    } else if (await changedLocally(local)) {
       const copy = await conflictCopy(
         ctx.files,
         local.path,
@@ -185,6 +182,8 @@ async function reconcile(ctx: Context): Promise<void> {
         local.path,
         editFrontmatter(local.text, { remove: [], set: { pds_cid: remote.cid, pds_hash: hash } }),
       );
+    } else {
+      await writeText(ctx.files, local.path, legacyNoteText(remote, stamp, ctx.yaml));
     }
   }
 }
@@ -236,7 +235,7 @@ async function map(ctx: Context): Promise<void> {
       ? new Map((await ctx.legacy.documents(publication.uri)).map((d) => [d.rkey, d]))
       : new Map<string, LegacyDocument>();
   const known = new Map(
-    (await ctx.store.mapped()).map((row) => [`${row.target}/${row.rkey}`, row]),
+    (await ctx.store.mapped()).map((mapped) => [`${mapped.target}/${mapped.rkey}`, mapped]),
   );
   for (const note of indexed) {
     const { path, index } = note;
@@ -278,13 +277,13 @@ async function strip(ctx: Context): Promise<void> {
     if (text !== note.text) await writeText(ctx.files, note.path, text);
   }
   const live = new Set((await ctx.published.entries()).map((e) => e.rkey));
-  for (const row of await ctx.store.mapped()) {
-    if (row.target !== PUBLIC || row.publishedAt === null || live.has(row.rkey)) continue;
+  for (const mapped of await ctx.store.mapped()) {
+    if (mapped.target !== PUBLIC || mapped.publishedAt === null || live.has(mapped.rkey)) continue;
     await ctx.published.put({
-      rkey: row.rkey,
-      path: row.path,
-      publishedAt: row.publishedAt,
-      url: row.url,
+      rkey: mapped.rkey,
+      path: mapped.path,
+      publishedAt: mapped.publishedAt,
+      url: mapped.url,
       hash: null,
     });
   }
@@ -337,11 +336,11 @@ export async function bindNoteIds(ctx: Pick<Context, "space" | "store">): Promis
   const ids = new Map<string, string>();
   for (const entry of await ctx.space.index.entries())
     if (entry.path !== null) ids.set(entry.path, entry.rkey);
-  for (const row of await ctx.store.mapped()) {
-    const noteId = row.noteId ?? ids.get(row.path) ?? null;
-    const copyId = row.copyId ?? (row.copy === null ? null : (ids.get(row.copy) ?? null));
-    if (noteId !== row.noteId || copyId !== row.copyId)
-      await ctx.store.map({ ...row, noteId, copyId });
+  for (const mapped of await ctx.store.mapped()) {
+    const noteId = mapped.noteId ?? ids.get(mapped.path) ?? null;
+    const copyId = mapped.copyId ?? (mapped.copy === null ? null : (ids.get(mapped.copy) ?? null));
+    if (noteId !== mapped.noteId || copyId !== mapped.copyId)
+      await ctx.store.map({ ...mapped, noteId, copyId });
   }
 }
 

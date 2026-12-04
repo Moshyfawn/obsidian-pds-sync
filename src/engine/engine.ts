@@ -219,14 +219,14 @@ async function syncOnce(
       await unlessVanished(run, () => pullNew(run, item, unbound));
       run.advance();
     }
-    const indexed = new Set(indexedPaths.values());
+    const indexedLocal = new Set(indexedPaths.values());
     for (const file of paced(
       await run.vault.list(),
       tier,
       (f) => f.path,
       (f) => f.size,
     )) {
-      if (indexed.has(file.path)) continue;
+      if (indexedLocal.has(file.path)) continue;
       await unlessVanished(run, () => pushNew(run, file.path));
       if (outgoing.has(file.path)) run.advance();
     }
@@ -469,7 +469,7 @@ async function combine(
   theirs: Version,
   { deleted = false } = {},
 ) {
-  const path = await place(run, local.path, theirs.path !== base?.path ? theirs.path : local.path);
+  const path = await place(run, local.path, theirs.path === base?.path ? local.path : theirs.path);
   const ours = await loaded(run, rkey, local);
   let { data } = await loaded(run, rkey, theirs);
   if (local.hash === theirs.hash || theirs.hash === base?.hash) data = ours.data;
@@ -484,7 +484,7 @@ async function combine(
       run.localPaths.add(copy);
     }
   }
-  const result = await version(path, data);
+  const result = await versionOf(path, data);
   if (result.hash !== local.hash) await run.vault.write(path, data);
   if (same(result, theirs) && !deleted) return settle(run, rkey, theirs);
   return push(run, rkey, result, theirs);
@@ -524,15 +524,15 @@ async function pull(run: Run, rkey: string, local: Version | null, theirs: Versi
 
 async function place(run: Run, from: string | null, to: string): Promise<string> {
   if (from === to) return to;
-  const holder = [...run.unreconciled.values()].find((e) => e.path === to);
+  const unreconciledAt = (at: string) => [...run.unreconciled.values()].find((e) => e.path === at);
+  const holder = unreconciledAt(to);
   if (holder) await reconcileOnce(run, holder);
   if (from !== null) run.localPaths.delete(from);
   const unlisted = new Set<string>();
   const taken = { has: (path: string) => run.localPaths.has(path) || unlisted.has(path) };
   let path = availablePath(to, taken);
   for (;;) {
-    const claimant =
-      path === to ? undefined : [...run.unreconciled.values()].find((e) => e.path === path);
+    const claimant = path === to ? undefined : unreconciledAt(path);
     if (claimant) await reconcileOnce(run, claimant);
     if (claimant && taken.has(path)) path = availablePath(to, taken);
     else if (path !== from && (await run.vault.exists(path))) {
@@ -650,7 +650,7 @@ function unboundPaths(run: Run): Set<string> {
 }
 
 async function rebind(run: Run, rkey: string, theirs: Loaded) {
-  const local = await version(theirs.path, await run.vault.read(theirs.path));
+  const local = await versionOf(theirs.path, await run.vault.read(theirs.path));
   if (local.hash === theirs.hash) return settle(run, rkey, theirs);
   const copy = conflictCopyPath(theirs.path, run.deviceName, run.now(), run.localPaths);
   await run.vault.write(copy, theirs.data);
@@ -666,7 +666,7 @@ async function pushNew(run: Run, path: string) {
   if (!payload) return;
   await run.index.put({ rkey, path, base: null });
   await run.remote.put(rkey, payload);
-  await settle(run, rkey, { ...(await version(path, data)), record: await recordHash(payload) });
+  await settle(run, rkey, { ...(await versionOf(path, data)), record: await recordHash(payload) });
 }
 
 type RemoteVersion = Loaded & { lineage: string[] };
@@ -708,7 +708,7 @@ async function decode(
 
 async function stateVersion(run: Run, op: PutOp, state: FileState): Promise<RemoteVersion> {
   const data = await fileData(run, op.rkey, state);
-  const { path, hash } = await version(state.path, data);
+  const { path, hash } = await versionOf(state.path, data);
   const lineage = state.parent === null ? [] : [state.parent, ...(state.ancestors ?? [])];
   return { path, data, hash, record: await recordHash(op.payload), lineage };
 }
@@ -767,12 +767,12 @@ async function localVersion(run: Run, path: string, base: Base | null): Promise<
   ) {
     return { path, hash: base.hash };
   }
-  const local = await version(path, await run.vault.read(path));
+  const local = await versionOf(path, await run.vault.read(path));
   if (file) run.hashes.set(path, { size: file.size, mtime: file.mtime, hash: local.hash });
   return local;
 }
 
-async function version(path: string, data: Uint8Array): Promise<Loaded> {
+async function versionOf(path: string, data: Uint8Array): Promise<Loaded> {
   return { path, data, hash: await sha256Hex(data) };
 }
 

@@ -109,10 +109,10 @@ export function stripPrivate(body: string): Block[] {
     }
     const parts = line.split("%%");
     let kept = "";
-    parts.forEach((part, i) => {
+    for (const [i, part] of parts.entries()) {
       if (i > 0) comment = !comment;
       if (!comment) kept += part;
-    });
+    }
     if (comment && !kept.trim()) continue;
     const eol = /\r?\n$/.exec(line)?.[0] ?? "";
     const text = kept.replace(/\r?\n$/, "").replace(BLOCK_ID, "");

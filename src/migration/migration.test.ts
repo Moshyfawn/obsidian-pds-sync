@@ -46,7 +46,7 @@ class Crash {
 }
 
 class KilledVault extends MemoryVault {
-  constructor(private crash: Crash) {
+  constructor(private readonly crash: Crash) {
     super();
   }
 
@@ -57,7 +57,7 @@ class KilledVault extends MemoryVault {
 }
 
 class KilledRemote extends MemoryRemote {
-  constructor(private crash: Crash) {
+  constructor(private readonly crash: Crash) {
     super();
   }
 
@@ -69,7 +69,7 @@ class KilledRemote extends MemoryRemote {
 }
 
 class KilledStore extends MemoryMigrationStore {
-  constructor(private crash: Crash) {
+  constructor(private readonly crash: Crash) {
     super();
   }
 
@@ -85,7 +85,7 @@ class KilledStore extends MemoryMigrationStore {
 }
 
 class KilledPublishIndex extends MemoryPublishIndex {
-  constructor(private crash: Crash) {
+  constructor(private readonly crash: Crash) {
     super();
   }
 
@@ -124,7 +124,7 @@ const record = (
   cid: string,
   path: string,
   markdown: string,
-  frontmatter: Record<string, unknown> = { pds: true },
+  frontmatter?: Record<string, unknown>,
 ): LegacyNote => ({
   rkey,
   cid,
@@ -134,7 +134,7 @@ const record = (
   markdown,
   publishedAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-11-30T12:00:00.000Z",
-  frontmatter,
+  frontmatter: frontmatter ?? { pds: true },
 });
 
 class LegacyPds implements LegacySource {
@@ -156,7 +156,7 @@ class LegacyPds implements LegacySource {
   unreadable = new Set<string>();
   beforeDelete: (note: LegacyNote) => Promise<void> = async () => {};
 
-  constructor(private crash: Crash) {}
+  constructor(private readonly crash: Crash) {}
 
   write(note: LegacyNote) {
     this.records.set(note.rkey, structuredClone(note));
@@ -234,7 +234,7 @@ async function upgrade(scope: Scope, crashAt: number | null) {
   const remote = new KilledRemote(crash);
   const store = new KilledStore(crash);
   const published = new KilledPublishIndex(crash);
-  const index = new MemoryIndexStore();
+  const indexStore = new MemoryIndexStore();
   await store.setState({
     phase: "spaceCreated",
     did: DID,
@@ -243,7 +243,7 @@ async function upgrade(scope: Scope, crashAt: number | null) {
   });
   const ports = {
     files,
-    space: { vault: inSpace(files, scope), remote, index, codec: codec() },
+    space: { vault: inSpace(files, scope), remote, index: indexStore, codec: codec() },
     legacy,
     store,
     published,
@@ -449,7 +449,7 @@ test("late 1.1.x edits reach the space, and legacy records are deleted only once
       expect(second).toEqual({ deleted: 0, changed: 0, unverified: 3, unreadable: 1 });
       expect([...legacy.records.keys()].sort()).toEqual(["3lboth", "3lnew", "3lphone"]);
     }
-    expect([...legacy.records.keys()]).toEqual(expect.arrayContaining(["3lboth", "3lnew"]));
+    for (const rkey of ["3lboth", "3lnew"]) expect([...legacy.records.keys()]).toContain(rkey);
     expect((await store.state())?.phase).toBe("deleted");
     await laptop.engine.run("manual");
     const final = await contents(laptop.vault);

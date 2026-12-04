@@ -13,7 +13,7 @@ const META = "meta";
 const CURSOR = "cursor";
 
 export class IndexedDbIndexStore implements IndexStore {
-  private db: Database;
+  private readonly db: Database;
 
   constructor(name: string) {
     this.db = new Database(

@@ -8,11 +8,11 @@ const copy = (payload: Payload): Payload => ({
 });
 
 export class MemoryRemote implements Remote {
-  private records = new Map<string, Payload>();
-  private log: RemoteOp[] = [];
+  private readonly records = new Map<string, Payload>();
+  private readonly log: RemoteOp[] = [];
   private logStart = 0;
-  private blobs = new Map<string, Uint8Array>();
-  private maxBlobSize: number;
+  private readonly blobs = new Map<string, Uint8Array>();
+  private readonly maxBlobSize: number;
 
   constructor({ blobLimit = Number.POSITIVE_INFINITY }: { blobLimit?: number } = {}) {
     this.maxBlobSize = blobLimit;

@@ -31,8 +31,8 @@ class Link implements Remote {
   offline = 0;
 
   constructor(
-    private remote: Remote,
-    private wake: () => void,
+    private readonly remote: Remote,
+    private readonly wake: () => void,
   ) {}
 
   put(rkey: string, payload: Payload) {
@@ -88,7 +88,7 @@ class Device {
   link: Link;
   engine: SyncEngine;
   running: Promise<void> | null = null;
-  failure: unknown = null;
+  failure: Error | null = null;
   diesOnCrash = false;
   private startedAt = 0;
   private waiter: (() => void) | null = null;
@@ -96,8 +96,8 @@ class Device {
   constructor(
     readonly name: string,
     remote: Remote,
-    private codec: () => Codec,
-    private clock: () => number,
+    private readonly codec: () => Codec,
+    private readonly clock: () => number,
   ) {
     this.link = new Link(remote, () => this.wake());
     this.engine = this.start();
@@ -109,7 +109,7 @@ class Device {
     this.failure = null;
     this.running = this.engine
       .run(reason)
-      .catch((error) => {
+      .catch((error: Error) => {
         this.failure = error;
         if (this.diesOnCrash) this.restart();
       })
@@ -183,7 +183,9 @@ class Device {
 
   private async settled() {
     while (this.running && !this.link.waiting)
-      await new Promise<void>((resolve) => (this.waiter = resolve));
+      await new Promise<void>((resolve) => {
+        this.waiter = resolve;
+      });
   }
 
   private wake() {

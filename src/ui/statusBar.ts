@@ -50,7 +50,7 @@ const ICONS: Record<StatusState, string> = {
 const count = (n: number) => n.toLocaleString();
 
 export class SyncStatusBar {
-  private view: StatusView = {
+  private readonly view: StatusView = {
     state: "off",
     progress: null,
     conflicts: [],
@@ -62,8 +62,8 @@ export class SyncStatusBar {
   };
 
   constructor(
-    private el: HTMLElement,
-    private actions: StatusActions,
+    private readonly el: HTMLElement,
+    private readonly actions: StatusActions,
   ) {
     el.addClass("mod-clickable");
     el.addEventListener("click", (evt) => this.popover(evt));

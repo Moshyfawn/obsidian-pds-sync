@@ -42,7 +42,7 @@ export async function changePassphrase(
 export async function issueRecovery(vaultKey: Uint8Array) {
   const secret = crypto.getRandomValues(new Uint8Array(RECOVERY_SECRET_BYTES));
   return {
-    wrap: await wrap("recovery", {}, vaultKey, await recoveryKek(secret)),
+    wrap: await wrapKey("recovery", {}, vaultKey, await recoveryKek(secret)),
     recoveryCode: formatRecoveryCode(secret),
   };
 }
@@ -73,7 +73,7 @@ async function passphraseWrap(vaultKey: Uint8Array, passphrase: string): Promise
     salt: toBase64Pad(crypto.getRandomValues(new Uint8Array(SALT_BYTES))),
     ...ARGON2,
   };
-  return wrap("passphrase", { ...params }, vaultKey, await passphraseKek(passphrase, params));
+  return wrapKey("passphrase", { ...params }, vaultKey, await passphraseKek(passphrase, params));
 }
 
 async function passphraseKek(passphrase: string, params: PassphraseParams): Promise<CryptoKey> {
@@ -111,7 +111,7 @@ async function recoveryKek(secret: Uint8Array): Promise<CryptoKey> {
   );
 }
 
-async function wrap(
+async function wrapKey(
   kind: string,
   params: Record<string, unknown>,
   vaultKey: Uint8Array,

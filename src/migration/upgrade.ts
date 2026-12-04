@@ -88,7 +88,7 @@ export class LegacyUpgrade extends Component {
   private bridgeState: MigrationState | null = null;
   private quietNotice = false;
 
-  constructor(private plugin: PdsSyncPlugin) {
+  constructor(private readonly plugin: PdsSyncPlugin) {
     super();
   }
 
@@ -351,9 +351,11 @@ export class LegacyUpgrade extends Component {
           void this.finishWithNotice();
       }),
     );
-    if (state?.phase === "verified" || state?.finishRequested) {
-      if (grantsLegacyDelete(this.client.grantedScope)) void this.finishWithNotice();
-    }
+    if (
+      (state?.phase === "verified" || state?.finishRequested) &&
+      grantsLegacyDelete(this.client.grantedScope)
+    )
+      void this.finishWithNotice();
   }
 
   private async bridgeStep(ports: SyncPorts): Promise<void> {

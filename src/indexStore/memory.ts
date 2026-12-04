@@ -7,8 +7,8 @@ import {
 } from "./indexStore";
 
 export class MemoryIndexStore implements IndexStore {
-  private byRkey = new Map<string, IndexEntry>();
-  private contents = new Map<string, Content[]>();
+  private readonly byRkey = new Map<string, IndexEntry>();
+  private readonly contents = new Map<string, Content[]>();
   private saved: Cursor | null = null;
 
   async entries(): Promise<IndexEntry[]> {

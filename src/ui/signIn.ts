@@ -3,7 +3,7 @@ import { type App, Modal, Setting } from "obsidian";
 export class SignInModal extends Modal {
   constructor(
     app: App,
-    private url: string,
+    private readonly url: string,
   ) {
     super(app);
   }
