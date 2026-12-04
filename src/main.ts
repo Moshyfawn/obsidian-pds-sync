@@ -233,7 +233,7 @@ export default class PdsSyncPlugin extends Plugin {
     if (!excludes.includes(path)) excludes.push(path);
     await this.rulesChanged();
     this.settingTab?.update();
-    new Notice(`PDS Sync: ${path} no longer syncs.`);
+    new Notice(`${path} won't sync from this device.`);
   }
 
   get connectedSpace(): SpaceRef | "" {

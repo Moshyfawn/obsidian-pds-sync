@@ -7,17 +7,16 @@ import {
   type SettingDefinitionGroup,
   type SettingDefinitionItem,
   type SettingGroupItem,
-  type TFolder,
+  type TAbstractFile,
 } from "obsidian";
 import type PdsSyncPlugin from "../main";
 import type { EncryptionAction } from "./encryption";
 import type { StatusState, StatusView } from "./statusBar";
 import { timeAgo } from "../util/time";
-import type { SyncMode } from "../vault/rules";
+import { excludedBy, type SyncMode } from "../vault/rules";
 
-const RULE_KEYS = new Set(["syncRules.mode", "syncRules.excludes"]);
+const RULE_KEYS = new Set(["syncRules.mode"]);
 const TIMING_KEYS = new Set(["autoSync", "syncIntervalMinutes"]);
-const EXCLUDES = "syncRules.excludes";
 const INTERVAL = "syncIntervalMinutes";
 const HELP_URL = "https://tangled.org/moshyfawn.dev/obsidian-pds-sync";
 
@@ -60,7 +59,6 @@ export class PdsSyncSettingTab extends PluginSettingTab {
   }
 
   getControlValue(key: string): unknown {
-    if (key === EXCLUDES) return this.plugin.settings.syncRules.excludes.join("\n");
     if (key === INTERVAL) return String(this.plugin.settings.syncIntervalMinutes);
     return key
       .split(".")
@@ -224,7 +222,7 @@ export class PdsSyncSettingTab extends PluginSettingTab {
         ],
       },
       this.includedFolders(),
-      ...this.excludedFiles(),
+      this.excludedFiles(),
     ];
   }
 
@@ -240,26 +238,46 @@ export class PdsSyncSettingTab extends PluginSettingTab {
       addItem: {
         name: "Add folder",
         action: () =>
-          new FolderPicker(this.app, rules().folders, (folder) =>
-            this.editRules(() => rules().folders.push(folder.path)),
+          new PathPicker(
+            this.app,
+            "Choose a folder to sync",
+            () =>
+              this.app.vault.getAllFolders(false).filter((f) => !rules().folders.includes(f.path)),
+            (folder) => this.editRules(() => rules().folders.push(folder.path)),
           ).open(),
       },
     };
   }
 
-  private excludedFiles(): SettingDefinitionItem[] {
-    return [
-      {
-        type: "group",
-        items: [
-          {
-            name: "Exclude",
-            desc: "One per line: a file or folder path, or a pattern like *.tmp. Excluded files stay as they are on your other devices.",
-            control: { type: "textarea", key: EXCLUDES, placeholder: "Templates/\n*.tmp" },
-          },
-        ],
+  private excludedFiles(): SettingDefinitionItem {
+    const rules = () => this.plugin.settings.syncRules;
+    const { configDir } = this.app.vault;
+    return {
+      type: "list",
+      heading: "Excluded files",
+      emptyState: "Files and folders that don't sync from this device.",
+      items: rules().excludes.map((entry) => ({ name: entry })),
+      onDelete: (index) => void this.editRules(() => rules().excludes.splice(index, 1)),
+      addItem: {
+        name: "Add file or folder",
+        action: () =>
+          new PathPicker(
+            this.app,
+            "Choose a file or folder to exclude",
+            () =>
+              this.app.vault
+                .getAllLoadedFiles()
+                .filter(
+                  (file) =>
+                    file.parent !== null &&
+                    file.path !== configDir &&
+                    !file.path.startsWith(`${configDir}/`) &&
+                    !excludedBy(rules().excludes, file.path),
+                ),
+            (file) => this.editRules(() => rules().excludes.push(file.path)),
+          ).open(),
       },
-    ];
+    };
   }
 
   private async editRules(edit: () => void): Promise<void> {
@@ -380,36 +398,30 @@ function capitalize(text: string): string {
 }
 
 function stored(key: string, value: unknown): unknown {
-  if (key === EXCLUDES)
-    return String(value)
-      .split("\n")
-      .map((line) => line.trim())
-      .filter(Boolean);
   if (key === INTERVAL) return Number(value);
   return typeof value === "string" ? value.trim() : value;
 }
 
-class FolderPicker extends FuzzySuggestModal<TFolder> {
+class PathPicker<T extends TAbstractFile> extends FuzzySuggestModal<T> {
   constructor(
     app: App,
-    private readonly chosen: string[],
-    private readonly pick: (folder: TFolder) => Promise<void>,
+    placeholder: string,
+    private readonly items: () => T[],
+    private readonly pick: (file: T) => Promise<void>,
   ) {
     super(app);
-    this.setPlaceholder("Choose a folder to sync");
+    this.setPlaceholder(placeholder);
   }
 
-  getItems(): TFolder[] {
-    return this.app.vault
-      .getAllFolders(false)
-      .filter((folder) => !this.chosen.includes(folder.path));
+  getItems(): T[] {
+    return this.items();
   }
 
-  getItemText(folder: TFolder): string {
-    return folder.path;
+  getItemText(file: T): string {
+    return file.path;
   }
 
-  onChooseItem(folder: TFolder): void {
-    void this.pick(folder);
+  onChooseItem(file: T): void {
+    void this.pick(file);
   }
 }
