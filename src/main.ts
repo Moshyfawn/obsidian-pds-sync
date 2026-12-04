@@ -43,6 +43,7 @@ import { errorMessage } from "./util/errors";
 
 const PROTOCOL_ACTION = "pds-sync";
 const DEVICE_NAME_KEY = "pds-sync-device-name";
+const LAST_SYNCED_KEY = "pds-sync-last-synced";
 
 interface VaultSync {
   space: SpaceRef;
@@ -80,6 +81,7 @@ export default class PdsSyncPlugin extends Plugin {
   async onload(): Promise<void> {
     await this.loadSettings();
     await this.ensureInstallId();
+    this.status.lastSynced = this.savedLastSynced();
     this.client = new AtpClient(this.storageName());
     this.register(this.client.onStateChange((state) => this.onSessionChange(state)));
     this.register(
@@ -299,7 +301,7 @@ export default class PdsSyncPlugin extends Plugin {
     Object.assign(this.settings, { vaultSpace: space, vaultCodec: codec, vaultName: name });
     await this.saveSettings();
     this.refreshEngine(true);
-    this.setStatus(this.restingStatus());
+    this.setStatus(this.restingStatus(), { lastSynced: this.savedLastSynced() });
     this.settingTab?.update();
     new Notice(`Connected to ${name}.`);
     void this.runSync("manual");
@@ -309,7 +311,7 @@ export default class PdsSyncPlugin extends Plugin {
     Object.assign(this.settings, { vaultSpace: "", vaultCodec: "", vaultName: "" });
     await this.saveSettings();
     this.refreshEngine();
-    this.setStatus(this.restingStatus());
+    this.setStatus(this.restingStatus(), { lastSynced: null });
     this.settingTab?.update();
   }
 
@@ -334,6 +336,21 @@ export default class PdsSyncPlugin extends Plugin {
   // Kept out of data.json, which other sync tools may copy to every device.
   set customDeviceName(name: string) {
     this.app.saveLocalStorage(DEVICE_NAME_KEY, name.trim() || null);
+  }
+
+  private savedLastSynced(): Date | null {
+    const saved = this.app.loadLocalStorage(LAST_SYNCED_KEY) as {
+      space?: unknown;
+      at?: unknown;
+    } | null;
+    const space = this.connectedSpace;
+    return space && saved?.space === space && typeof saved.at === "number"
+      ? new Date(saved.at)
+      : null;
+  }
+
+  private saveLastSynced(at: Date): void {
+    this.app.saveLocalStorage(LAST_SYNCED_KEY, { space: this.connectedSpace, at: at.getTime() });
   }
 
   get syncPorts(): SyncPorts | null {
@@ -565,9 +582,11 @@ export default class PdsSyncPlugin extends Plugin {
         { progress: null, error: errorMessage(error) },
       );
     }
+    const lastSynced = new Date();
+    this.saveLastSynced(lastSynced);
     this.setStatus("idle", {
       progress: null,
-      lastSynced: new Date(),
+      lastSynced,
       tooLarge: status.tooLarge,
       unreadable: status.unreadable,
       error: "",
