@@ -31,13 +31,16 @@ import { needsRepair, repairPublication } from "../publisher/repair";
 import type { PdsSyncSettings, PublicationFormat } from "../settings";
 import type { Vault } from "../vault/vault";
 import { RepairPublicationModal } from "./repairPublication";
+import type { SignInLink, SignInRequest } from "./signIn";
 import { errorMessage } from "../util/errors";
 
 export interface PublishingHost extends Plugin {
   settings: PdsSyncSettings;
   client: AtpClient;
   saveSettings(): Promise<void>;
-  connect(): Promise<void>;
+  refreshSettings(): void;
+  signInRequest(publishing: boolean): SignInRequest | null;
+  signInLink(request: () => SignInRequest | null): SignInLink;
 }
 
 const CREATE_LINKS: [string, string][] = [
@@ -56,12 +59,15 @@ export class Publishing {
   private running: Promise<unknown> = Promise.resolve();
   private reportedSkips = new Set<string>();
   private readonly scheduled = debounce(() => void this.reconcile(true), 5000, true);
+  private readonly permission: SignInLink;
 
   constructor(
     private readonly host: PublishingHost,
     private readonly vault: Vault,
     private readonly files: Vault,
-  ) {}
+  ) {
+    this.permission = host.signInLink(() => host.signInRequest(true));
+  }
 
   load(): void {
     const { host } = this;
@@ -78,6 +84,10 @@ export class Publishing {
       host.register(this.vault.watch(() => this.publisher && this.scheduled()));
       this.refresh();
     });
+  }
+
+  settingsHidden(): void {
+    this.permission.stop();
   }
 
   dispose(): void {
@@ -136,17 +146,20 @@ export class Publishing {
     }
   }
 
-  private openRepair(redisplay?: () => void): void {
+  private openRepair(): void {
     const name = this.host.settings.publicationName || "This publication";
     new RepairPublicationModal(this.host.app, name, async () => {
-      const repaired = await this.repair();
-      redisplay?.();
-      return repaired;
+      try {
+        return await this.repair();
+      } finally {
+        this.host.refreshSettings();
+      }
     }).open();
   }
 
-  private async repair(): Promise<PublicationOption> {
+  private async repair(): Promise<PublicationOption | null> {
     const { settings, client } = this.host;
+    if (!needsRepair(settings.publicationUri, client.did)) return null;
     this.repairing = true;
     this.dispose();
     try {
@@ -174,7 +187,7 @@ export class Publishing {
       console.error("[pds-sync] publishing failed:", err);
       const message = errorMessage(err);
       if (!quiet || message !== this.reportedError)
-        new Notice(`PDS Sync: publishing failed - ${message}`);
+        new Notice(`${quiet ? "PDS Sync: publishing failed" : "Publishing failed"}: ${message}`);
       this.reportedError = message;
       return false;
     }
@@ -187,11 +200,9 @@ export class Publishing {
   }
 
   private async setEnabled(on: boolean): Promise<void> {
-    const { settings, client } = this.host;
+    const { settings } = this.host;
     settings.publishing = on;
     await this.host.saveSettings();
-    if (on && client.isLoggedIn && !grantsPublishing(client.grantedScope))
-      await this.host.connect();
     this.refresh();
   }
 
@@ -210,9 +221,10 @@ export class Publishing {
     if (!(file instanceof TFile) || file.extension !== "md") return;
     const frontmatter = this.host.app.metadataCache.getFileCache(file)?.frontmatter;
     if (!flagged(frontmatter?.[PUBLISH_PROPERTY])) {
+      const { publicationUri, publicationName } = this.host.settings;
       menu.addItem((item) =>
         item
-          .setTitle("Publish to atproto")
+          .setTitle(publicationUri && publicationName ? `Publish to ${publicationName}` : "Publish")
           .setIcon("globe")
           .onClick(() => void this.publish(file)),
       );
@@ -224,6 +236,12 @@ export class Publishing {
         .setIcon("link")
         .onClick(() => void this.copyLink(file)),
     );
+    menu.addItem((item) =>
+      item
+        .setTitle("Unpublish")
+        .setIcon("eye-off")
+        .onClick(() => void this.unpublish(file)),
+    );
   }
 
   private async publish(file: TFile): Promise<void> {
@@ -233,27 +251,37 @@ export class Publishing {
     if (!this.publisher) {
       new Notice(
         this.host.settings.publishing
-          ? "PDS Sync: marked for publishing. Choose a publication in PDS Sync settings to publish it."
-          : "PDS Sync: marked for publishing. Turn on publishing in PDS Sync settings to publish it.",
+          ? "Marked for publishing; choose a publication in Settings → PDS Sync."
+          : "Marked for publishing; turn on publishing in Settings → PDS Sync.",
       );
       return;
     }
-    if (await this.reconcile(false)) new Notice(`PDS Sync: published ${file.basename}.`);
+    if (await this.reconcile(false)) new Notice(`Published ${file.basename}.`);
+  }
+
+  private async unpublish(file: TFile): Promise<void> {
+    await this.host.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+      fm[PUBLISH_PROPERTY] = false;
+    });
+    if (this.publisher && (await this.reconcile(false)))
+      new Notice(`Unpublished ${file.basename}.`);
   }
 
   private async copyLink(file: TFile): Promise<void> {
     const url = await this.publisher?.publicUrl(file.path);
     if (!url) {
-      new Notice("PDS Sync: this note isn't published yet.");
+      new Notice("This note isn't published yet.");
       return;
     }
     await navigator.clipboard.writeText(url);
-    new Notice(`PDS Sync: copied ${url}`);
+    new Notice("Link copied.");
   }
 
   settingDefinitions(redisplay: () => void): SettingDefinitionItem[] {
     const { settings, client } = this.host;
     const live = () => settings.publishing && client.isLoggedIn;
+    const needsPermission = () => live() && !grantsPublishing(client.grantedScope);
+    if (!needsPermission()) this.permission.stop();
     return [
       {
         type: "group",
@@ -261,7 +289,7 @@ export class Publishing {
         items: [
           {
             name: "Publish notes",
-            desc: `Publish notes with ${PUBLISH_PROPERTY} ticked to a standard.site publication, as a one-way public copy. Turning this on asks you to authorize publishing access.`,
+            desc: `Publish notes with ${PUBLISH_PROPERTY} turned on as public posts.`,
             render: (setting) => {
               setting.addToggle((t) =>
                 t.setValue(settings.publishing).onChange(async (on) => {
@@ -272,21 +300,17 @@ export class Publishing {
             },
           },
           {
-            name: "Publication",
-            desc: "Sign in to choose a publication.",
+            name: "Sign in to publish",
+            desc: "Your publications appear here once you're signed in.",
             visible: () => settings.publishing && !client.isLoggedIn,
           },
           {
-            name: "Publishing access",
-            desc: "This sign-in doesn't include publishing access yet.",
-            visible: () => live() && !grantsPublishing(client.grantedScope),
+            name: "Publishing permission",
+            visible: needsPermission,
             render: (setting) => {
-              setting.addButton((b) =>
-                b
-                  .setButtonText("Authorize")
-                  .setCta()
-                  .onClick(() => void this.host.connect()),
-              );
+              if (!this.permission.pending)
+                setting.setDesc("Your sign-in doesn't allow publishing yet.");
+              this.permission.button(setting, "Authorize", redisplay);
             },
           },
           {
@@ -296,28 +320,26 @@ export class Publishing {
           },
           {
             name: "Repair publication",
-            desc: 'This publication is stored under the record key "self", which standard.site doesn\'t allow. Repair moves it to a valid key and points your posts at it.',
+            desc: "Fix this publication so every app can find it, keeping your post links.",
             visible: () =>
               live() &&
               grantsPublishing(client.grantedScope) &&
               needsRepair(settings.publicationUri, client.did),
             render: (setting) => {
-              setting.addButton((b) =>
-                b.setButtonText("Repair…").onClick(() => this.openRepair(redisplay)),
-              );
+              setting.addButton((b) => b.setButtonText("Repair").onClick(() => this.openRepair()));
             },
           },
           {
             name: "Post format",
-            desc: "Leaflet publications get native Leaflet blocks; any other gets portable markpub, which Standard Reader and Inkwell render. Choose one if the publication is detected wrongly.",
+            desc: "Automatic matches the format of your publication.",
             visible: () => live() && settings.publicationUri !== "",
             render: (setting) => {
               setting.addDropdown((d) =>
                 d
                   .addOptions({
-                    auto: `Automatic (${settings.publicationLeaflet ? "Leaflet blocks" : "markpub"})`,
-                    markpub: "markpub",
-                    leaflet: "Leaflet blocks",
+                    auto: `Automatic (${settings.publicationLeaflet ? "Leaflet" : "Markdown"})`,
+                    markpub: "Markdown",
+                    leaflet: "Leaflet",
                   } satisfies Record<PublicationFormat, string>)
                   .setValue(settings.publicationFormat)
                   .onChange(async (format) => {
@@ -346,7 +368,7 @@ export class Publishing {
     if (settings.publicationUri) {
       options.set(settings.publicationUri, {
         uri: settings.publicationUri,
-        name: settings.publicationName || settings.publicationUri,
+        name: settings.publicationName || settings.publicationUrl || "Untitled publication",
         url: settings.publicationUrl,
         leaflet: settings.publicationLeaflet,
       });
@@ -362,7 +384,7 @@ export class Publishing {
       }),
     );
     row.addDropdown((d) => {
-      d.addOption("", "Choose…");
+      d.addOption("", "Choose a publication");
       for (const option of options.values()) d.addOption(option.uri, option.name);
       d.setValue(settings.publicationUri).setDisabled(true);
       d.onChange(async (uri) => {
@@ -384,10 +406,12 @@ export class Publishing {
           d.setDisabled(false);
         })
         .catch((err) => {
-          row.setDesc(`Couldn't list publications - ${errorMessage(err)}`);
+          row.setDesc(`Couldn't load your publications: ${errorMessage(err)}`);
         });
     });
-    row.addExtraButton((b) => b.setIcon("refresh-cw").setTooltip("Refresh").onClick(redisplay));
+    row.addExtraButton((b) =>
+      b.setIcon("refresh-cw").setTooltip("Refresh list").onClick(redisplay),
+    );
   }
 }
 
@@ -395,7 +419,7 @@ function skipMessage(skip: Skipped, leaflet: boolean): string {
   const note = skip.path.split("/").pop()!.replace(/\.md$/i, "");
   if (skip.reason === "too long")
     return leaflet
-      ? `PDS Sync: ${note} is too long for a Leaflet post, so it wasn't published. Nothing was cut; shorten or split it.`
+      ? `PDS Sync: ${note} is too long for a Leaflet post, so it wasn't published; shorten or split it.`
       : `PDS Sync: ${note} is too long to publish.`;
   const image = skip.image.split("/").pop();
   if (skip.reason === "image not found")

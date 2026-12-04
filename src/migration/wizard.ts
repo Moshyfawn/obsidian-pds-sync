@@ -1,20 +1,24 @@
-import { type App, Setting } from "obsidian";
+import { type App, debounce, Setting } from "obsidian";
+import type { SignInLink } from "../ui/signIn";
 import { StepModal } from "../ui/steps";
 import type { MigrationProgress } from "./migrate";
 import { reached, type Phase, type Scope } from "./store";
 import { QUIET_DAYS } from "./bridge";
 import { describeFinish, type LegacyUpgrade, type VaultChoice } from "./upgrade";
 import { errorMessage } from "../util/errors";
+import { plural } from "../util/plural";
 
 const PHASE_TEXT: Partial<Record<Phase, string>> = {
   reconciled: "Bringing in edits from your other devices",
   mapped: "Recording which notes were synced",
   stripped: "Tidying note properties",
-  pushed: "Copying notes into your vault space",
+  pushed: "Copying notes into your remote vault",
 };
 
 export class UpgradeWizard extends StepModal {
   private unsubscribe: (() => void) | null = null;
+  private link: SignInLink | null = null;
+  private readonly prefetch = debounce(() => this.link?.prefetch(), 800, true);
 
   constructor(
     app: App,
@@ -30,21 +34,30 @@ export class UpgradeWizard extends StepModal {
 
   onClose(): void {
     this.unsubscribe?.();
+    this.stopSignIn();
     super.onClose();
   }
 
+  private stopSignIn(): void {
+    this.prefetch.cancel();
+    this.link?.stop();
+    this.link = null;
+  }
+
   private intro(): void {
-    const el = this.page(
-      "PDS Sync 2.0 moves your private notes out of your public repo and into a private atproto space on your PDS, encrypted with your passphrase.",
+    this.stopSignIn();
+    const el = this.steps.page(
+      "PDS Sync 2.0 moves your synced notes out of your public account data into a private remote vault, still encrypted with your password.",
     );
     el.createEl("p", {
-      text: "Nothing is deleted now. Your old records stay on your PDS, so devices still on 1.1.x keep working, and you can go back to 1.1.x.",
+      text: "Nothing is deleted now. Your old copies stay in your account, so devices still on 1.1 keep working, and you can go back.",
     });
-    this.footer(el, null, "Continue", () => this.route());
+    this.steps.footer(el, null, "Continue", () => this.route());
   }
 
   private async route(): Promise<void> {
     if (!this.upgrade.client.isLoggedIn) return this.signIn();
+    this.stopSignIn();
     await this.upgrade.signedIn();
     const state = await this.upgrade.state();
     if (!reached(state, "spaceCreated")) return this.passphrase();
@@ -53,56 +66,77 @@ export class UpgradeWizard extends StepModal {
   }
 
   private signIn(): void {
-    const el = this.page(
-      "2.0 signs in with OAuth through your browser. App passwords are no longer supported.",
-    );
+    const el = this.steps.page("2.0 signs in through your browser. App passwords no longer work.");
     let handle = this.upgrade.identifier;
+    this.stopSignIn();
+    const link = this.upgrade.signInLink(() => handle);
+    this.link = link;
     new Setting(el).setName("Handle").addText((t) =>
       t
         .setPlaceholder("you.bsky.social")
         .setValue(handle)
-        .onChange((v) => (handle = v)),
+        .onChange((v) => {
+          handle = v;
+          this.prefetch();
+        }),
     );
+    link.prefetch();
     this.unsubscribe?.();
     this.unsubscribe = this.upgrade.client.onStateChange((state) => {
       if (state === "signedIn") void this.route();
     });
-    this.footer(
+    this.steps.footer(
       el,
       () => this.intro(),
       "Sign in",
       async (button) => {
         if (!handle.trim()) throw new Error("Enter your handle.");
-        await this.upgrade.signIn(handle);
-        button.setText("Waiting for your browser…");
+        const opening = link.open(el.win);
+        void opening.catch(() => {});
+        await this.upgrade.saveIdentifier(handle);
+        if (!(await opening)) return this.continueInBrowser(link);
+        button.setButtonText("Waiting for your browser…");
+      },
+    );
+  }
+
+  private continueInBrowser(link: SignInLink): void {
+    const el = this.steps.page("Continue in your browser.");
+    this.steps.footer(
+      el,
+      () => this.signIn(),
+      "Open sign-in page",
+      async (button) => {
+        link.openPending(el.win);
+        button.setButtonText("Waiting for your browser…");
       },
     );
   }
 
   private passphrase(): void {
-    const el = this.page(
-      "Confirm the passphrase your notes are encrypted with. It keeps protecting them in 2.0, so there's nothing new to learn.",
+    const el = this.steps.page(
+      "Enter the encryption password you used in 1.1. It keeps protecting your notes.",
     );
     let passphrase = this.upgrade.storedPassphrase();
-    new Setting(el).setName("Passphrase").addText((t) => {
+    new Setting(el).setName("Encryption password").addText((t) => {
       t.inputEl.type = "password";
       t.setValue(passphrase).onChange((v) => (passphrase = v));
     });
-    this.footer(el, null, "Continue", async (button) => {
-      if (!passphrase) throw new Error("Enter your passphrase.");
-      button.setText("Checking…");
+    this.steps.footer(el, null, "Continue", async (button) => {
+      if (!passphrase) throw new Error("Enter your encryption password.");
+      button.setButtonText("Checking…");
       const choice = await this.upgrade.unlock(passphrase);
       if (choice.kind === "new") return this.recovery(choice);
       await this.upgrade.createSpace(choice);
       this.chooseScope(
-        "This account already has a vault from another device, so this device joins it.",
+        "This account already has a remote vault from another device, so this device joins it.",
       );
     });
   }
 
   private recovery(choice: Extract<VaultChoice, { kind: "new" }>): void {
-    this.recoveryStep(
-      "New in 2.0: a recovery key. If you forget your passphrase, it's the only way back in. It won't be shown again.",
+    this.steps.recoveryStep(
+      "New in 2.0: a recovery key. If you forget your encryption password, it's the only way back in. It won't be shown again.",
       choice.recoveryCode,
       () => this.passphrase(),
       "Create vault",
@@ -114,7 +148,7 @@ export class UpgradeWizard extends StepModal {
   }
 
   private chooseScope(note?: string): void {
-    const el = this.page("What should sync? 1.1.x synced only the notes you flagged.");
+    const el = this.steps.page("What should sync? 1.1 synced only the notes you flagged.");
     if (note) el.createEl("p", { text: note, cls: "setting-item-description" });
     let scope: Scope = "flagged";
     new Setting(el)
@@ -129,18 +163,18 @@ export class UpgradeWizard extends StepModal {
           .setValue(scope)
           .onChange((v) => (scope = v as Scope)),
       );
-    this.footer(el, null, "Continue", async () => void this.review(scope));
+    this.steps.footer(el, null, "Continue", async () => void this.review(scope));
   }
 
   private async review(scope: Scope): Promise<void> {
-    const el = this.page("Counting your notes…");
+    const el = this.steps.page("Counting your notes…");
     let plan: Awaited<ReturnType<LegacyUpgrade["plan"]>>;
     try {
       plan = await this.upgrade.plan(scope);
     } catch (err) {
       el.setText(`Couldn't read your notes: ${errorMessage(err)}`);
       el.addClass("mod-warning");
-      this.footer(
+      this.steps.footer(
         el,
         () => this.chooseScope(),
         "Try again",
@@ -150,7 +184,7 @@ export class UpgradeWizard extends StepModal {
     }
     el.empty();
     el.createEl("p", {
-      text: `${count(plan.copied, "note")} copied, ${count(plan.relinked, "published post")} re-linked, 0 deleted.`,
+      text: `${plural(plan.copied, "note")} copied, ${plural(plan.relinked, "published post")} re-linked, 0 deleted.`,
     });
     const details = el.createEl("ul");
     if (plan.restored) {
@@ -158,24 +192,24 @@ export class UpgradeWizard extends StepModal {
         ? `, including ones you deleted here (${plan.pending} queued for deletion)`
         : "";
       details.createEl("li", {
-        text: `${count(plan.restored, "note")} only on your PDS come back${queued}.`,
+        text: `${plural(plan.restored, "note")} only in your account come back${queued}.`,
       });
     }
     if (plan.conflicts) {
       details.createEl("li", {
-        text: `${count(plan.conflicts, "note")} changed both here and elsewhere get a conflict copy.`,
+        text: `${plural(plan.conflicts, "note")} changed both here and elsewhere get a conflicted copy.`,
       });
     }
     if (plan.unreadable) {
       details.createEl("li", {
-        text: `${count(plan.unreadable, "record")} couldn't be decrypted with this passphrase and stay as they are.`,
+        text: `${plural(plan.unreadable, "note")} couldn't be decrypted with this password and stay as they are.`,
         cls: "mod-warning",
       });
     }
     details.createEl("li", {
       text: "Published posts keep their links and are re-rendered, without %%comments%%.",
     });
-    this.footer(
+    this.steps.footer(
       el,
       () => this.chooseScope(),
       "Start",
@@ -184,8 +218,8 @@ export class UpgradeWizard extends StepModal {
   }
 
   private async progress(scope: Scope | null): Promise<void> {
-    const el = this.page(
-      "Upgrading. You can close this window; reopen it from PDS Sync settings to check on it.",
+    const el = this.steps.page(
+      "Upgrading. You can close this window; reopen it from Settings → PDS Sync to check on it.",
     );
     const status = el.createEl("p");
     try {
@@ -195,54 +229,93 @@ export class UpgradeWizard extends StepModal {
         `The upgrade stopped: ${errorMessage(err)}. Nothing was lost; it picks up where it left off.`,
       );
       status.addClass("mod-warning");
-      this.footer(el, null, "Try again", async () => void this.progress(null));
+      this.steps.footer(el, null, "Try again", async () => void this.progress(null));
       return;
     }
     this.done();
   }
 
   private done(): void {
-    const el = this.page("Done. Your notes now sync through your vault space.");
+    const el = this.steps.page("Done. Your notes now sync through your remote vault.");
     el.createEl("p", {
-      text: "Your 1.1.x records are still on your PDS and nothing was deleted, so upgrade your other devices whenever you like. Until then, edits made on a device still on 1.1.x are copied into your vault space.",
+      text: "Your 1.1 copies are still in your account and nothing was deleted, so upgrade your other devices whenever you like. Until then, edits made on a device still on 1.1 are copied into your remote vault.",
     });
     el.createEl("p", {
-      text: `Your old records are deleted once no device has written to them for ${QUIET_DAYS} days, or sooner with Finish migration in PDS Sync settings. Each one is deleted only after its note is checked in your vault space.`,
+      text: `Old copies are deleted after ${QUIET_DAYS} days without 1.1 edits, or sooner with Finish migration in Settings → PDS Sync.`,
     });
     closeButton(el, () => this.close());
   }
 }
 
 export class FinishMigrationModal extends StepModal {
+  private readonly link: SignInLink;
+  private needsGrant = false;
+
   constructor(
     app: App,
     private readonly upgrade: LegacyUpgrade,
   ) {
     super(app);
+    this.link = upgrade.deleteGrantLink();
+  }
+
+  onClose(): void {
+    this.link.stop();
+    super.onClose();
   }
 
   onOpen(): void {
     this.setTitle("Finish migration");
-    const el = this.page(
-      "This deletes your old 1.1.x records from your public repo. First it copies in the last edits from devices still on 1.1.x and checks that each note opens from your vault space. A record is deleted only after its note passes.",
+    const el = this.steps.page(
+      "This deletes your old 1.1 copies from your public account data. First it copies in the last edits from devices still on 1.1 and checks that each note opens from your remote vault. A copy is deleted only after its note passes.",
     );
     el.createEl("p", {
-      text: "Upgrade your other devices first. A device still on 1.1.x moves its unchanged synced notes to the trash once their records are gone, and keeps the ones it edited. Afterwards you can't go back to 1.1.x.",
+      text: "Upgrade your other devices first. A device still on 1.1 moves its unchanged synced notes to the trash once their copies are gone, and keeps the ones it edited. Afterwards you can't go back to 1.1.",
     });
     el.createEl("p", {
-      text: "Deleting needs a one-time permission to remove PDS Sync's old records from your public repo. If it isn't granted yet, your browser opens to approve it.",
+      text: "This needs a one-time permission to delete them. If it isn't granted yet, your browser opens to approve it.",
       cls: "setting-item-description",
     });
-    this.footer(el, null, "Finish migration", async (button) => {
-      button.setText("Finishing…");
-      const result = await this.upgrade.requestFinish();
-      const done = this.page(
-        result
-          ? describeFinish(result)
-          : "Approve the permission in your browser. The deletion runs when you're back in Obsidian, and a notice reports the result.",
-      );
-      closeButton(done, () => this.close());
+    void this.upgrade
+      .needsDeleteGrant()
+      .then((needed) => {
+        this.needsGrant = needed;
+        if (needed) this.link.prefetch();
+      })
+      .catch(() => {});
+    this.steps.footer(
+      el,
+      null,
+      "Finish migration",
+      async (button) => {
+        button.setButtonText("Finishing…");
+        const opening = this.needsGrant ? this.link.open(el.win) : null;
+        void opening?.catch(() => {});
+        const result = await this.upgrade.requestFinish();
+        if (result) return this.finished(describeFinish(result));
+        if (await (opening ?? this.link.open(el.win, false))) return this.approve();
+        this.continueInBrowser();
+      },
+      true,
+    );
+  }
+
+  private continueInBrowser(): void {
+    const el = this.steps.page("Continue in your browser.");
+    this.steps.footer(el, null, "Open sign-in page", async () => {
+      this.link.openPending(el.win);
+      this.approve();
     });
+  }
+
+  private approve(): void {
+    this.finished(
+      "Approve the permission in your browser. The deletion runs when you're back in Obsidian, and a notice reports the result.",
+    );
+  }
+
+  private finished(text: string): void {
+    closeButton(this.steps.page(text), () => this.close());
   }
 }
 
@@ -254,8 +327,4 @@ function closeButton(el: HTMLElement, close: () => void): void {
 function progressText({ phase, done, total }: MigrationProgress): string {
   const text = PHASE_TEXT[phase] ?? phase;
   return total > 0 ? `${text}: ${done.toLocaleString()} / ${total.toLocaleString()}` : `${text}…`;
-}
-
-function count(n: number, noun: string): string {
-  return `${n.toLocaleString()} ${noun}${n === 1 ? "" : "s"}`;
 }

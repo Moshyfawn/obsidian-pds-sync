@@ -2,16 +2,18 @@ import { toBase64 } from "@atcute/multibase";
 import { type AtpClient, type RepoOp, type SpaceRef, XrpcError } from "../atproto/client";
 import { FILE_COLLECTION, VAULT_SPACE_TYPE } from "../atproto/scopes";
 import { fromBase64 } from "../codec/aead";
+import { tidTime } from "../util/tid";
 import type { BlobRef, Payload, Remote, RemoteChanges, RemoteListing, RemoteOp } from "./remote";
 
 const BLOB_MIME = "application/octet-stream";
 const PAGE = 1000;
 const FALLBACK_BLOB_LIMIT = 5 * 1024 * 1024;
 const NO_REV = "";
+const DAMAGED_FILE = "A file in your remote vault is damaged.";
 
 export class SpacesUnsupportedError extends Error {
   constructor() {
-    super("Your PDS doesn't support spaces yet.");
+    super("Your hosting provider doesn't support spaces yet.");
     this.name = "SpacesUnsupportedError";
   }
 }
@@ -157,6 +159,17 @@ export function listVaultSpaces(client: AtpClient): Promise<SpaceRef[]> {
   });
 }
 
+export function lastWritten(client: AtpClient, space: SpaceRef): Promise<Date | null> {
+  return supported(async () => {
+    try {
+      return tidTime(await client.latestRev(space));
+    } catch (err) {
+      if (isXrpc(err, "RepoNotFound")) return null;
+      throw err;
+    }
+  });
+}
+
 export function createVaultSpace(client: AtpClient): Promise<SpaceRef> {
   return supported(() => client.createSpace({ spaceType: VAULT_SPACE_TYPE, skey: newVaultId() }));
 }
@@ -184,13 +197,13 @@ function toRecord(payload: Payload): Record<string, unknown> {
 
 function toPayload(value: Record<string, unknown>): Payload {
   const data = (value.data as { $bytes?: unknown } | undefined)?.$bytes;
-  if (typeof data !== "string") throw new Error("Malformed file record: no data");
+  if (typeof data !== "string") throw new Error(DAMAGED_FILE, { cause: "file record has no data" });
   const blobs = Array.isArray(value.blobs) ? value.blobs : [];
   return {
     bytes: fromBase64(data),
     blobs: blobs.map((b: { ref?: { $link?: unknown }; size?: unknown }) => {
       if (typeof b.ref?.$link !== "string" || typeof b.size !== "number") {
-        throw new Error("Malformed file record: bad blob ref");
+        throw new Error(DAMAGED_FILE, { cause: "file record has a malformed blob ref" });
       }
       return { cid: b.ref.$link, size: b.size };
     }),

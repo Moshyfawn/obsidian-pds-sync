@@ -7,7 +7,7 @@ export class RepairPublicationModal extends Modal {
   constructor(
     app: App,
     private readonly name: string,
-    private readonly repair: () => Promise<PublicationOption>,
+    private readonly repair: () => Promise<PublicationOption | null>,
   ) {
     super(app);
   }
@@ -25,19 +25,19 @@ export class RepairPublicationModal extends Modal {
     const el = this.contentEl;
     el.empty();
     el.createEl("p", {
-      text: `${this.name} is stored under the record key "self", which standard.site doesn't allow, so apps that check keys may not show it.`,
+      text: `${this.name} was saved in a way some apps can't read, so they may not show it.`,
     });
     el.createEl("p", {
-      text: "Repair copies it to a valid key, points every post at the copy and deletes the old record. Your posts keep their links. Afterwards, your site needs to serve the new address. Not now changes nothing.",
+      text: "Repair makes a corrected copy, moves your posts to it and removes the old one. Your posts keep their links. If your site has a verification file, you'll update it afterwards.",
     });
     if (error) {
       el.createEl("p", {
-        text: `Repair failed - ${error}. Running it again picks up where it stopped.`,
+        text: `Repair failed: ${error}. Try again to continue where it stopped.`,
         cls: "mod-warning",
       });
     }
     new Setting(el)
-      .addButton((b) => b.setButtonText("Not now").onClick(() => this.close()))
+      .addButton((b) => b.setButtonText("Cancel").onClick(() => this.close()))
       .addButton((b) =>
         b
           .setButtonText("Repair")
@@ -54,27 +54,34 @@ export class RepairPublicationModal extends Modal {
       );
   }
 
-  private done(publication: PublicationOption): void {
+  private done(publication: PublicationOption | null): void {
     const el = this.contentEl;
     el.empty();
-    el.createEl("p", { text: `${publication.name} now lives at:` });
-    el.createEl("pre").createEl("code", { text: publication.uri });
-    const wellKnown = wellKnownUrl(publication.url);
+    if (!publication) {
+      el.createEl("p", { text: `${this.name} is already repaired.` });
+      this.closeButton(new Setting(el));
+      return;
+    }
+    const wellKnown = wellKnownUrl(publication.url) ?? "/.well-known/site.standard.publication";
     el.createEl("p", {
-      text: `So readers can verify your site, update ${wellKnown ?? "/.well-known/site.standard.publication on your site"} to return exactly this address, replacing the old one ending in /self.`,
+      text: `${publication.name} is repaired. If your site has a verification file at ${wellKnown}, change it to return exactly this address:`,
     });
-    new Setting(el)
-      .addButton((b) =>
-        b.setButtonText("Copy address").onClick(async () => {
-          await navigator.clipboard.writeText(publication.uri);
-          new Notice("PDS Sync: copied the publication address.");
-        }),
-      )
-      .addButton((b) =>
-        b
-          .setButtonText("Done")
-          .setCta()
-          .onClick(() => this.close()),
-      );
+    el.createEl("pre").createEl("code", { text: publication.uri });
+    const buttons = new Setting(el).addButton((b) =>
+      b.setButtonText("Copy").onClick(async () => {
+        await navigator.clipboard.writeText(publication.uri);
+        new Notice("Address copied.");
+      }),
+    );
+    this.closeButton(buttons);
+  }
+
+  private closeButton(setting: Setting): void {
+    setting.addButton((b) =>
+      b
+        .setButtonText("Done")
+        .setCta()
+        .onClick(() => this.close()),
+    );
   }
 }

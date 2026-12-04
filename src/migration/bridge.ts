@@ -23,7 +23,7 @@ import { type MappedNote, type MigrationState, reached } from "./store";
 
 export const QUIET_DAYS = 14;
 const DAY = 86_400_000;
-const LEGACY_DEVICE = "1.1.x";
+const LEGACY_DEVICE = "1.1";
 
 export interface BridgeResult {
   imported: number;

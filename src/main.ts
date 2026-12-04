@@ -24,18 +24,21 @@ import { LegacyUpgrade } from "./migration/upgrade";
 import { SpaceRemote, SpacesUnsupportedError, spaceOwner, vaultIdOf } from "./remote/space";
 import { vaultKeySecretId, writeSecret } from "./secrets";
 import { DEFAULT_SETTINGS, type PdsSyncSettings } from "./settings";
-import { ConnectVaultModal, type VaultConnection } from "./ui/connectVault";
-import { type EncryptionAction, EncryptionModal } from "./ui/encryption";
+import { type EncryptionAction, openEncryption } from "./ui/encryption";
 import { Publishing } from "./ui/publishing";
+import { RemoteVaultModal, type VaultConnection } from "./ui/remoteVault";
 import { PdsSyncSettingTab } from "./ui/settingsTab";
-import { SignInModal } from "./ui/signIn";
-import { type StatusState, type StatusView, type SyncHold, SyncStatusBar } from "./ui/statusBar";
+import { openSignIn, SignInLink, SignInModal, type SignInRequest } from "./ui/signIn";
+import { initialStatus, type StatusState, type StatusView, type SyncHold } from "./ui/status";
+import { SyncStatusBar } from "./ui/statusBar";
 import { excludedBy } from "./vault/rules";
 import { ObsidianVault } from "./vault/obsidian";
 import { VaultEncryption } from "./vaultEncryption";
 import { errorMessage } from "./util/errors";
 
 const PROTOCOL_ACTION = "pds-sync";
+const DEVICE_NAME_KEY = "pds-sync-device-name";
+const LAST_SYNCED_KEY = "pds-sync-last-synced";
 
 interface VaultSync {
   space: SpaceRef;
@@ -54,12 +57,15 @@ export default class PdsSyncPlugin extends Plugin {
   private vault!: ObsidianVault;
   publishing!: Publishing;
   hold: SyncHold | null = null;
+  readonly status = initialStatus();
+  private readonly statusListeners = new Set<() => void>();
   private sync: VaultSync | null = null;
   private reconnectNotice: Notice | null = null;
   private settingTab?: PdsSyncSettingTab;
   private statusBar?: SyncStatusBar;
   private autoSync!: AutoSync;
   private reportedTooLarge = "";
+  private reportedUnreadable = "";
   private rescanEpoch = 0;
   private encryption!: VaultEncryption;
   private readonly syncSteps = new Set<SyncStep>();
@@ -70,10 +76,11 @@ export default class PdsSyncPlugin extends Plugin {
   async onload(): Promise<void> {
     await this.loadSettings();
     await this.ensureInstallId();
+    this.status.lastSynced = this.savedLastSynced();
     this.client = new AtpClient(this.storageName());
     this.register(this.client.onStateChange((state) => this.onSessionChange(state)));
     this.register(
-      this.client.onRateLimit((until) => this.statusBar?.update({ rateLimitedUntil: until })),
+      this.client.onRateLimit((until) => this.updateStatus({ rateLimitedUntil: until })),
     );
     this.encryption = new VaultEncryption({
       app: this.app,
@@ -104,17 +111,17 @@ export default class PdsSyncPlugin extends Plugin {
 
     await this.ensureLogin(true);
 
-    this.addRibbonIcon("refresh-cw", "Sync now", () => void this.runSync("manual"));
+    this.addRibbonIcon("refresh-cw", "Sync vault now", () => void this.runSync("manual"));
 
     this.addCommand({
       id: "connect",
-      name: "Connect to PDS (sign in)",
+      name: "Sign in",
       callback: () => void this.connect(),
     });
     this.addCommand({
       id: "connect-vault",
-      name: "Connect vault",
-      callback: () => this.openConnectVault(),
+      name: "Choose remote vault…",
+      callback: () => this.openRemoteVault(),
     });
     this.addCommand({
       id: "sync-vault",
@@ -128,7 +135,7 @@ export default class PdsSyncPlugin extends Plugin {
     this.statusBar = new SyncStatusBar(this.addStatusBarItem(), {
       syncNow: () => void this.runSync("manual"),
       reconnect: () => void this.connect(),
-      unlock: () => this.openConnectVault(),
+      unlock: () => this.openRemoteVault(),
       open: (path) => void this.app.workspace.openLinkText(path, "", false),
     });
     this.setStatus(this.restingStatus());
@@ -225,7 +232,7 @@ export default class PdsSyncPlugin extends Plugin {
     if (!excludes.includes(path)) excludes.push(path);
     await this.rulesChanged();
     this.settingTab?.update();
-    new Notice(`PDS Sync: ${path} no longer syncs.`);
+    new Notice(`${path} won't sync from this device.`);
   }
 
   get connectedSpace(): SpaceRef | "" {
@@ -244,6 +251,7 @@ export default class PdsSyncPlugin extends Plugin {
     void this.sync?.engine.dispose();
     this.sync = null;
     this.reportedTooLarge = "";
+    this.reportedUnreadable = "";
     if (!space) return;
     const codec = this.encryption.codecFor(space);
     if (!codec) return;
@@ -251,13 +259,13 @@ export default class PdsSyncPlugin extends Plugin {
       vaultIndexName(vaultIdOf(space), this.settings.installId),
     );
     const ports = { vault: this.vault, remote: new SpaceRemote(this.client, space), index, codec };
-    const engine = createSyncEngine(ports, { deviceName: deviceName() });
+    const engine = createSyncEngine(ports, { deviceName: () => this.deviceName });
     engine.onStatus((status) => this.onSyncStatus(status));
     this.sync = { space, codec: this.settings.vaultCodec, engine, index, ports };
   }
 
   openEncryption(action: EncryptionAction): void {
-    new EncryptionModal(this.app, this.encryption, action).open();
+    openEncryption(this.app, this.encryption, action);
   }
 
   private async stopSync(): Promise<void> {
@@ -274,19 +282,13 @@ export default class PdsSyncPlugin extends Plugin {
     this.settingTab?.update();
   }
 
-  openConnectVault(): void {
+  openRemoteVault(): void {
     if (this.hold) return this.hold.run();
     if (!this.client.isLoggedIn) {
-      new Notice("PDS Sync: sign in from the PDS Sync settings first.");
+      new Notice("Sign in first, in Settings → PDS Sync.");
       return;
     }
-    const locked = this.vaultLocked;
-    new ConnectVaultModal(this.app, this.client, {
-      current: locked ? "" : this.connectedSpace,
-      unlock: locked ? this.connectedSpace : "",
-      defaultName: this.app.vault.getName(),
-      connect: (connection) => this.connectVault(connection),
-    }).open();
+    new RemoteVaultModal(this.app, this).open();
   }
 
   async connectVault({ space, codec, name, vaultKey }: VaultConnection): Promise<void> {
@@ -294,21 +296,56 @@ export default class PdsSyncPlugin extends Plugin {
     Object.assign(this.settings, { vaultSpace: space, vaultCodec: codec, vaultName: name });
     await this.saveSettings();
     this.refreshEngine(true);
-    this.setStatus(this.restingStatus());
+    this.setStatus(this.restingStatus(), { lastSynced: this.savedLastSynced() });
     this.settingTab?.update();
-    new Notice(`PDS Sync: connected to ${name}.`);
+    new Notice(`Connected to ${name}.`);
     void this.runSync("manual");
   }
 
-  private async disconnectVault(): Promise<void> {
+  async disconnectVault(): Promise<void> {
     Object.assign(this.settings, { vaultSpace: "", vaultCodec: "", vaultName: "" });
     await this.saveSettings();
     this.refreshEngine();
-    this.setStatus(this.restingStatus());
+    this.setStatus(this.restingStatus(), { lastSynced: null });
+    this.settingTab?.update();
   }
 
   get deviceName(): string {
-    return deviceName();
+    return this.customDeviceName || this.defaultDeviceName;
+  }
+
+  get defaultDeviceName(): string {
+    if (Platform.isIosApp) return Platform.isTablet ? "iPad" : "iPhone";
+    if (Platform.isAndroidApp) return "Android";
+    if (Platform.isMacOS) return "Mac";
+    if (Platform.isWin) return "Windows";
+    if (Platform.isLinux) return "Linux";
+    return "device";
+  }
+
+  get customDeviceName(): string {
+    const name: unknown = this.app.loadLocalStorage(DEVICE_NAME_KEY);
+    return typeof name === "string" ? name : "";
+  }
+
+  // Kept out of data.json, which other sync tools may copy to every device.
+  set customDeviceName(name: string) {
+    this.app.saveLocalStorage(DEVICE_NAME_KEY, name.trim() || null);
+  }
+
+  private savedLastSynced(): Date | null {
+    const saved = this.app.loadLocalStorage(LAST_SYNCED_KEY) as {
+      space?: unknown;
+      at?: unknown;
+    } | null;
+    const space = this.connectedSpace;
+    return space && saved?.space === space && typeof saved.at === "number"
+      ? new Date(saved.at)
+      : null;
+  }
+
+  private saveLastSynced(at: Date): void {
+    this.app.saveLocalStorage(LAST_SYNCED_KEY, { space: this.connectedSpace, at: at.getTime() });
   }
 
   get syncPorts(): SyncPorts | null {
@@ -361,35 +398,49 @@ export default class PdsSyncPlugin extends Plugin {
     }
     if (this.client.isLoggedIn) return true;
     if (!silent && this.client.state === "signedOut") {
-      new Notice("PDS Sync: sign in from the PDS Sync settings.");
+      new Notice("Sign in first, in Settings → PDS Sync.");
     }
     return false;
   }
 
-  async connect(publishing = this.settings.publishing, extraScopes: string[] = []): Promise<void> {
-    const identifier =
-      this.settings.identifier.trim() ||
+  get accountHandle(): string | null {
+    const handle = this.client.handle ?? this.settings.identifier.trim().replace(/^@/, "");
+    return handle && !handle.startsWith("did:") ? handle : null;
+  }
+
+  async connect(): Promise<void> {
+    const request = this.signInRequest();
+    if (!request) {
+      new Notice("Enter your handle in Settings → PDS Sync first.");
+      return;
+    }
+    let url: string;
+    try {
+      url = (await this.client.authorize(request.identifier, request.scope)).toString();
+    } catch (err) {
+      new Notice(`Sign-in failed: ${errorMessage(err)}`);
+      return;
+    }
+    if (Platform.isMobile) new SignInModal(this.app, url).open();
+    else openSignIn(window, url);
+  }
+
+  signInRequest(
+    publishing = this.settings.publishing,
+    extraScopes: string[] = [],
+    identifier = this.settings.identifier,
+  ): SignInRequest | null {
+    const id =
+      identifier.trim().replace(/^@/, "") ||
       this.client.handle ||
       this.client.did ||
       this.settings.oauthDid;
-    if (!identifier) {
-      new Notice("PDS Sync: enter your handle in settings first.");
-      return;
-    }
-    try {
-      const url = await this.client.authorize(
-        identifier,
-        [scopeFor({ publishing }), ...extraScopes].join(" "),
-      );
-      if (Platform.isMobile) {
-        new SignInModal(this.app, url.toString()).open();
-      } else {
-        window.open(url.toString(), "_external");
-        new Notice("PDS Sync: continue signing in in your browser…");
-      }
-    } catch (err) {
-      new Notice(`PDS Sync: ${errorMessage(err)}`);
-    }
+    if (!id) return null;
+    return { identifier: id, scope: [scopeFor({ publishing }), ...extraScopes].join(" ") };
+  }
+
+  signInLink(request: () => SignInRequest | null): SignInLink {
+    return new SignInLink(this.client, request);
   }
 
   async signOut(): Promise<void> {
@@ -407,27 +458,29 @@ export default class PdsSyncPlugin extends Plugin {
     try {
       const outcome = await this.client.finishAuthorization(search);
       if (outcome.status === "cancelled") {
-        new Notice("PDS Sync: sign-in cancelled.");
+        new Notice("Sign-in cancelled.");
         return;
       }
       const { did } = outcome;
       const previous = this.settings.oauthDid;
       this.settings.oauthDid = did;
       await this.saveSettings();
+      const handle = this.accountHandle;
       if (previous && previous !== did) {
+        console.warn("[pds-sync] signed in as", did, "but this vault was synced under", previous);
         await this.disconnectVault();
         new Notice(
-          `PDS Sync: signed in as ${did}, but this vault was synced under ${previous}. Connect a vault for this account in settings.`,
+          `Signed in ${handle ? `as @${handle}, a different account,` : "to a different account,"} so choose a remote vault in Settings → PDS Sync.`,
           10_000,
         );
       } else {
-        new Notice(`PDS Sync: connected as ${this.client.handle ?? did}`);
+        new Notice(handle ? `Signed in as @${handle}.` : "Signed in.");
       }
       this.publishing.refresh();
       this.settingTab?.update();
       for (const listener of this.authorizedListeners) listener();
     } catch (err) {
-      new Notice(`PDS Sync: sign-in failed - ${errorMessage(err)}`);
+      new Notice(`Sign-in failed: ${errorMessage(err)}`);
     }
   }
 
@@ -441,20 +494,17 @@ export default class PdsSyncPlugin extends Plugin {
       return;
     }
     if (this.reconnectNotice) return;
-    const body = createFragment((f) => {
-      f.createDiv({
-        text: "PDS Sync: your session expired. Sync is paused; local changes are kept until you reconnect.",
-      });
-      f.createEl("button", { text: "Reconnect", cls: "mod-cta" }, (b) =>
-        b.addEventListener("click", () => void this.connect()),
-      );
-    });
-    this.reconnectNotice = new Notice(body, 0);
+    const handle = this.accountHandle;
+    this.reconnectNotice = new Notice(
+      `PDS Sync: signed out${handle ? ` of @${handle}` : ""}. Your changes are kept. Sign in again in Settings → PDS Sync.`,
+      0,
+    );
   }
 
   async runSync(reason: SyncReason, quiet = false): Promise<SyncOutcome> {
     if (this.hold) {
-      if (!quiet) new Notice(`PDS Sync: ${this.hold.message}`);
+      if (!quiet)
+        new Notice(`Sync is paused until ${this.hold.pausedUntil} in Settings → PDS Sync.`);
       return "paused";
     }
     if (!(await this.ensureLogin(quiet))) {
@@ -473,17 +523,14 @@ export default class PdsSyncPlugin extends Plugin {
       if (!quiet)
         new Notice(
           this.vaultLocked
-            ? "PDS Sync: unlock this vault in PDS Sync settings first."
-            : "PDS Sync: connect a vault in PDS Sync settings first.",
+            ? "Unlock this vault in Settings → PDS Sync."
+            : "Choose a remote vault in Settings → PDS Sync.",
         );
       return "paused";
     }
     if (spaceOwner(sync.space) !== this.client.did) {
       this.setStatus("error");
-      if (!quiet)
-        new Notice(
-          "PDS Sync: this vault's space belongs to another account. Connect a vault in settings.",
-        );
+      if (!quiet) new Notice("Choose a remote vault for this account in Settings → PDS Sync.");
       return "paused";
     }
     const rescan = this.settings.rescanPending;
@@ -495,7 +542,7 @@ export default class PdsSyncPlugin extends Plugin {
         this.settings.rescanPending = false;
         await this.saveSettings();
       }
-      if (!quiet) new Notice("PDS Sync: vault synced.");
+      if (!quiet) new Notice("Synced.");
       return "synced";
     } catch (err) {
       return this.syncFailed(err, quiet);
@@ -505,11 +552,11 @@ export default class PdsSyncPlugin extends Plugin {
   private syncFailed(err: unknown, quiet: boolean): SyncOutcome {
     if (err instanceof SessionExpiredError) return "paused";
     if (err instanceof SpacesUnsupportedError) {
-      if (!quiet) new Notice(`PDS Sync: ${err.message}`, 10_000);
+      if (!quiet) new Notice(err.message, 10_000);
       return "paused";
     }
     console.error("[pds-sync] sync failed:", err);
-    if (!quiet) new Notice(`PDS Sync: sync failed - ${errorMessage(err)}`);
+    if (!quiet) new Notice(`Sync failed: ${errorMessage(err)}`);
     return "failed";
   }
 
@@ -529,8 +576,11 @@ export default class PdsSyncPlugin extends Plugin {
         { progress: null, error: errorMessage(error) },
       );
     }
+    const lastSynced = new Date();
+    this.saveLastSynced(lastSynced);
     this.setStatus("idle", {
       progress: null,
+      lastSynced,
       tooLarge: status.tooLarge,
       unreadable: status.unreadable,
       error: "",
@@ -539,32 +589,44 @@ export default class PdsSyncPlugin extends Plugin {
     this.encryption.synced(status.otherMode);
     const tooLarge = status.tooLarge.join("\n");
     if (tooLarge && tooLarge !== this.reportedTooLarge) {
-      new Notice(`PDS Sync: not synced, too large:\n${tooLarge}`, 10_000);
+      const [first, ...rest] = status.tooLarge;
+      new Notice(
+        rest.length === 0
+          ? `PDS Sync: ${first} is too large to sync.`
+          : `PDS Sync: ${status.tooLarge.length} files are too large to sync and are listed in Settings → PDS Sync → Sync issues.`,
+        10_000,
+      );
     }
     this.reportedTooLarge = tooLarge;
+    const unreadable = JSON.stringify(status.unreadable);
+    if (status.unreadable.length > 0 && unreadable !== this.reportedUnreadable)
+      console.warn("[pds-sync] couldn't read these records:", status.unreadable);
+    this.reportedUnreadable = unreadable;
   }
 
   private setStatus(state: StatusState, details: Partial<StatusView> = {}): void {
     if (this.hold) state = "held";
     else if (this.client.state === "expired") state = "reconnect";
-    this.statusBar?.update({ ...details, state, hold: this.hold });
+    this.updateStatus({ ...details, state, hold: this.hold });
+  }
+
+  private updateStatus(patch: Partial<StatusView>): void {
+    Object.assign(this.status, patch);
+    this.statusBar?.update(this.status);
+    for (const listener of this.statusListeners) listener();
+  }
+
+  onStatusChange(listener: () => void): () => void {
+    this.statusListeners.add(listener);
+    return () => this.statusListeners.delete(listener);
   }
 
   private async refreshConflicts(): Promise<void> {
     const files = await this.vault.list();
-    this.statusBar?.update({ conflicts: files.map((f) => f.path).filter(isConflictCopy) });
+    this.updateStatus({ conflicts: files.map((f) => f.path).filter(isConflictCopy) });
   }
 
   applyAutoSyncTiming(): void {
     this.autoSync.reschedule();
   }
-}
-
-function deviceName(): string {
-  if (Platform.isIosApp) return Platform.isTablet ? "iPad" : "iPhone";
-  if (Platform.isAndroidApp) return "Android";
-  if (Platform.isMacOS) return "Mac";
-  if (Platform.isWin) return "Windows";
-  if (Platform.isLinux) return "Linux";
-  return "device";
 }

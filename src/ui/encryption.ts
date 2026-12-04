@@ -1,4 +1,4 @@
-import { type App, Notice } from "obsidian";
+import { type App, ConfirmationModal, Notice } from "obsidian";
 import {
   changePassphrase,
   createVaultKey,
@@ -6,6 +6,7 @@ import {
   type KeyWrap,
   replaceWrap,
 } from "../codec/wraps";
+import { errorMessage } from "../util/errors";
 import { PLAIN_WARNING, StepModal } from "./steps";
 
 export type EncryptionChange =
@@ -20,43 +21,46 @@ export interface EncryptionHost {
   changeEncryption(change: EncryptionChange): Promise<void>;
 }
 
-export type EncryptionAction = "passphrase" | "recovery" | "turnOn" | "turnOff";
+export type EncryptionAction = "password" | "recovery" | "turnOn" | "turnOff";
 
-const TITLES: Record<EncryptionAction, string> = {
-  passphrase: "Change passphrase",
-  recovery: "Re-issue recovery key",
-  turnOn: "Turn on encryption",
-  turnOff: "Turn off encryption",
+export function openEncryption(app: App, host: EncryptionHost, action: EncryptionAction): void {
+  if (action === "turnOff") new TurnOffModal(app, host).open();
+  else new EncryptionModal(app, host, action).open();
+}
+
+const TITLES: Record<Exclude<EncryptionAction, "turnOff">, string> = {
+  password: "Change encryption password",
+  recovery: "Create new recovery key",
+  turnOn: "Turn on end-to-end encryption",
 };
 
-export class EncryptionModal extends StepModal {
+class EncryptionModal extends StepModal {
   constructor(
     app: App,
     private readonly host: EncryptionHost,
-    private readonly action: EncryptionAction,
+    private readonly action: Exclude<EncryptionAction, "turnOff">,
   ) {
     super(app);
   }
 
   onOpen(): void {
     this.setTitle(TITLES[this.action]);
-    if (this.action === "passphrase") this.passphrase();
+    if (this.action === "password") this.password();
     else if (this.action === "recovery") void this.recovery();
-    else if (this.action === "turnOn") this.turnOn();
-    else this.turnOff();
+    else this.turnOn();
   }
 
-  private passphrase(): void {
-    this.passphraseStep(
-      "Choose a new passphrase for new devices. Devices already connected keep syncing, and nothing is re-uploaded.",
+  private password(): void {
+    this.steps.passwordStep(
+      "Choose a new encryption password. Connected devices keep syncing.",
       null,
-      "Change passphrase",
-      async (passphrase, button) => {
-        button.setText("Changing…");
+      "Save",
+      async (password, button) => {
+        button.setButtonText("Saving…");
         await this.host.rewrapVaultKey((wraps, vaultKey) =>
-          changePassphrase(wraps, vaultKey, passphrase),
+          changePassphrase(wraps, vaultKey, password),
         );
-        this.done("passphrase changed.");
+        this.done("Encryption password changed.");
       },
     );
   }
@@ -64,57 +68,79 @@ export class EncryptionModal extends StepModal {
   private async recovery(): Promise<void> {
     const vaultKey = this.host.vaultKey();
     if (!vaultKey) {
-      this.page("Unlock this vault first.");
+      this.steps.page("Unlock this vault first.");
       return;
     }
     const issued = await issueRecovery(vaultKey);
-    this.recoveryStep(
-      "Save your new recovery key. It won't be shown again. Once you replace it, the old recovery key stops working.",
+    this.steps.recoveryStep(
+      "Save your new recovery key. It won't be shown again, and the old one stops working once you replace it.",
       issued.recoveryCode,
       null,
       "Replace recovery key",
       async () => {
         await this.host.rewrapVaultKey(async (wraps) => replaceWrap(wraps, issued.wrap));
-        this.done("recovery key replaced.");
+        this.done("Recovery key replaced. The old one no longer works.");
       },
+      true,
     );
   }
 
   private turnOn(): void {
-    this.passphraseStep(
-      "Choose a passphrase. Every file is re-uploaded encrypted, and your other devices ask for it once.",
+    this.steps.passwordStep(
+      "Choose an encryption password. Every file is re-uploaded encrypted, and your other devices ask for it once.",
       null,
       "Continue",
-      async (passphrase, button) => {
-        button.setText("Creating key…");
-        const { vaultKey, wraps, recoveryCode } = await createVaultKey(passphrase);
-        this.recoveryStep(
-          "Save your recovery key. If you forget your passphrase, it's the only way back in. It won't be shown again.",
+      async (password, button) => {
+        button.setButtonText("Creating…");
+        const { vaultKey, wraps, recoveryCode } = await createVaultKey(password);
+        this.steps.recoveryStep(
+          "Save your recovery key. If you forget your encryption password, it's the only way back in. It won't be shown again.",
           recoveryCode,
           () => this.turnOn(),
           "Turn on encryption",
           async () => {
             await this.host.changeEncryption({ codec: "encrypting", vaultKey, wraps });
-            this.done("encryption is on. Re-uploading every file encrypted.");
+            this.done("End-to-end encryption is on. Re-uploading your files…");
           },
         );
       },
     );
   }
 
-  private turnOff(): void {
-    const el = this.page(
-      "Every file is re-uploaded unencrypted, and your other devices switch over on their next sync.",
-    );
-    el.createEl("p", { text: PLAIN_WARNING, cls: "mod-warning" });
-    this.footer(el, null, "Turn off encryption", async () => {
-      await this.host.changeEncryption({ codec: "plain" });
-      this.done("encryption is off. Re-uploading every file unencrypted.");
-    });
-  }
-
   private done(message: string): void {
-    new Notice(`PDS Sync: ${message}`);
+    new Notice(message);
     this.close();
+  }
+}
+
+class TurnOffModal extends ConfirmationModal {
+  constructor(app: App, host: EncryptionHost) {
+    super(app);
+    this.setTitle("Turn off end-to-end encryption");
+    this.contentEl.createEl("p", {
+      text: "Every file is re-uploaded unencrypted, and your other devices switch over on their next sync.",
+    });
+    this.contentEl.createEl("p", { text: PLAIN_WARNING });
+    const error = this.contentEl.createDiv({ cls: "mod-warning" });
+    this.addButton((b) =>
+      b
+        .setButtonText("Turn off encryption")
+        .setDestructive()
+        .setCta()
+        .onClick(async () => {
+          b.setDisabled(true);
+          error.setText("");
+          try {
+            await host.changeEncryption({ codec: "plain" });
+          } catch (err) {
+            error.setText(errorMessage(err));
+            b.setDisabled(false);
+            return true;
+          }
+          new Notice("End-to-end encryption is off. Re-uploading your files…");
+          return false;
+        }),
+    );
+    this.addCancelButton();
   }
 }

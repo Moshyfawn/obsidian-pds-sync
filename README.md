@@ -1,11 +1,11 @@
 # PDS Sync
 
-Sync your Obsidian vault across devices through your [atproto](https://atproto.com) account, end-to-end encrypted. Publish the notes you choose to the Atmosphere with [standard.site](https://standard.site).
+Sync your Obsidian vault across devices through your [Atmosphere](https://atproto.com) account, end-to-end encrypted. Publish the notes you choose to the Atmosphere with [standard.site](https://standard.site).
 
-- **Yours.** The vault lives in a private space in your atproto account, with nothing in between.
-- **Encrypted.** Notes, attachments, file names and folders are encrypted on your device. Your PDS host sees only ciphertext.
+- **Yours.** The vault lives privately in your Atmosphere account, with nothing in between.
+- **Encrypted.** Notes, attachments, file names and folders are encrypted on your device. Your hosting provider sees only ciphertext.
 - **Whole vault.** Notes, canvases, bases and attachments sync both ways, on desktop and mobile.
-- **No lost edits.** Edits to different parts of a note merge. Overlapping edits keep both versions as a conflict copy.
+- **No lost edits.** Edits to different parts of a note merge. Overlapping edits keep both versions as a conflicted copy.
 - **Optional publishing.** Tick one property and the note appears in your Leaflet, pckt or Sequoia publication. Comments, private links and other frontmatter stay private.
 
 ```yaml
@@ -19,32 +19,32 @@ atproto_publish: true
 
 ## Requirements
 
-- Obsidian 1.13 or later.
-- An atproto account on a PDS with personal spaces, such as an account hosted by Bluesky.
+- Obsidian 1.13.4 or later.
+- An Atmosphere account whose hosting provider supports personal spaces, such as an account hosted by Bluesky.
 
 ## Getting started
 
 1. **Install.** Download `main.js` and `manifest.json` from the [latest release](https://github.com/Moshyfawn/obsidian-pds-sync/releases), put them in `<vault>/.obsidian/plugins/pds-sync/`, and enable **PDS Sync** in **Settings → Community plugins**.
-2. **Sign in.** In **Settings → PDS Sync**, enter your handle and choose **Sign in**. Your browser opens, then returns you to Obsidian.
-3. **Connect the vault.** Choose **Connect vault**, create a new vault, set a passphrase and save the recovery key.
-4. **Add another device.** Install and sign in there, choose **Connect vault**, pick the same vault and enter your passphrase once.
+2. **Sign in.** In **Settings → PDS Sync**, enter your Bluesky or other Atmosphere handle and select **Sign in**. On a phone, select **Open sign-in page** next. Your browser opens, then returns you to Obsidian.
+3. **Connect the vault.** Open **Remote vault**, create a new vault, set an encryption password and save the recovery key.
+4. **Add another device.** Install and sign in there, open **Remote vault**, connect the same vault and enter your encryption password once.
 
-Sync then runs on its own: when Obsidian opens, shortly after you edit, and every few minutes. **Sync now** is in the command palette and the status bar.
+Sync then runs on its own: when Obsidian opens, shortly after you edit, and every few minutes. **Sync now** is in the command palette, the status bar and **Settings → PDS Sync**.
 
-> **Keep your recovery key.** Without it or your passphrase, nobody can decrypt your vault.
+> **Keep your recovery key.** Without it or your encryption password, nobody can decrypt your vault.
 
 ## Publishing
 
 1. In **Settings → PDS Sync → Publishing**, turn on **Publish notes** and approve the extra access.
 2. Pick your publication. Create one in Leaflet, pckt or Sequoia first.
-3. Tick `atproto_publish` on a note, or choose **Publish to atproto** in its file menu. Untick it to unpublish.
+3. Tick `atproto_publish` on a note, or choose **Publish to** your publication in its file menu. Untick it, or choose **Unpublish**, to take the post down.
 
 **Copy public link** in the file menu copies a post's URL.
 
 ## Privacy
 
-- **Network.** The plugin talks only to your PDS and its sign-in server, the sign-in page at `obsidian-pds-sync.2877686.xyz`, and the services that resolve your handle (Cloudflare DNS, your handle's domain, `plc.directory`). No analytics.
-- **Plain mode.** You can turn encryption off. Your PDS host can then read the vault, but it still isn't public.
+- **Network.** The plugin talks only to your hosting provider and its sign-in server, the sign-in page at `obsidian-pds-sync.2877686.xyz`, and the services that resolve your handle (Cloudflare DNS, your handle's domain, `plc.directory`). No analytics.
+- **Encryption off.** You can turn end-to-end encryption off. Your hosting provider can then read the vault, but it still isn't public.
 - **Config stays local.** `.obsidian/` never syncs.
 
 ## Develop

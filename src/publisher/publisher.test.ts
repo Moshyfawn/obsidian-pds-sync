@@ -398,3 +398,30 @@ test("a note over the record limit is never cut: markpub moves it to a textBlob,
     skipped: [{ path: "Long.md", reason: "too long" }],
   });
 });
+
+test("unticking atproto_publish removes the post on the next reconcile and keeps the others", async () => {
+  const vault = new MemoryVault();
+  const note = (flag: boolean) => text(`---\natproto_publish: ${flag}\n---\nHello\n`);
+  await vault.write("Posts/Alpha.md", note(true));
+  await vault.write("Posts/Beta.md", note(true));
+  const documents = new MemoryDocuments();
+  const publisher = createPublisher(
+    {
+      vault,
+      files: vault,
+      documents,
+      index: new MemoryPublishIndex(),
+      renderer: new MarkpubRenderer(),
+      blobs: new MemoryBlobs(),
+    },
+    { publication: PUBLICATION, parseYaml: (yaml) => Bun.YAML.parse(yaml) },
+  );
+  await publisher.reconcile();
+  expect([...documents.records.values()].map((r) => r.path)).toEqual(["/alpha", "/beta"]);
+
+  await vault.write("Posts/Alpha.md", note(false));
+  await publisher.reconcile();
+  publisher.dispose();
+  expect([...documents.records.values()].map((r) => r.path)).toEqual(["/beta"]);
+  expect(await publisher.publicUrl("Posts/Alpha.md")).toBeNull();
+});

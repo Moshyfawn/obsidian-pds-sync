@@ -14,6 +14,9 @@ export function simulatedDevice(
 ) {
   const vault = new MemoryVault(rules, configDir);
   const index = new MemoryIndexStore();
-  const engine = createSyncEngine({ vault, remote, index, codec }, { deviceName });
+  const engine = createSyncEngine(
+    { vault, remote, index, codec },
+    { deviceName: () => deviceName },
+  );
   return { vault, index, engine };
 }

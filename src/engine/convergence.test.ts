@@ -177,7 +177,7 @@ class Device {
   private start() {
     return createSyncEngine(
       { vault: this.vault, remote: this.link, index: this.index, codec: this.codec() },
-      { deviceName: this.name, now: () => new Date(this.startedAt) },
+      { deviceName: () => this.name, now: () => new Date(this.startedAt) },
     );
   }
 

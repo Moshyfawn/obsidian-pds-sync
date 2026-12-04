@@ -29,7 +29,7 @@ export async function repairPublication(
   if (!did || !needsRepair(uri, did)) throw new Error("this publication doesn't need repair");
   const publications = await listAll(client, PUBLICATION_COLLECTION);
   const old = publications.find((p) => p.rkey === SELF);
-  if (!old) throw new Error("the publication record is gone");
+  if (!old) throw new Error("this publication is no longer in your account");
   const value = JSON.stringify(old.value);
   const copy = publications.find((p) => p.rkey !== SELF && JSON.stringify(p.value) === value);
   const rkey = copy?.rkey ?? tid();

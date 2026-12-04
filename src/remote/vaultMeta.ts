@@ -7,9 +7,14 @@ import { supported, vaultIdOf } from "./space";
 
 export type CodecMode = "encrypting" | "plain";
 
+interface MetaCommon {
+  wraps: KeyWrap[];
+  createdOn?: string;
+}
+
 export type VaultMeta =
-  | { codec: "plain"; name: string; wraps: KeyWrap[] }
-  | { codec: "encrypting"; sealedName: Uint8Array; wraps: KeyWrap[]; changingFrom?: "plain" };
+  | (MetaCommon & { codec: "plain"; name: string })
+  | (MetaCommon & { codec: "encrypting"; sealedName: Uint8Array; changingFrom?: "plain" });
 
 const RKEY = "self";
 
@@ -22,13 +27,20 @@ export function readVaultMeta(client: AtpClient, space: SpaceRef): Promise<Vault
 
 export function writeVaultMeta(client: AtpClient, space: SpaceRef, meta: VaultMeta): Promise<void> {
   return supported(async () => {
+    const createdOn = meta.createdOn ?? (await storedCreatedOn(client, space));
     await client.putRecord({
       space,
       collection: VAULT_META_COLLECTION,
       rkey: RKEY,
-      record: toRecord(meta),
+      record: toRecord({ ...meta, createdOn }),
     });
   });
+}
+
+async function storedCreatedOn(client: AtpClient, space: SpaceRef): Promise<string | undefined> {
+  const record = await client.getRecord({ space, collection: VAULT_META_COLLECTION, rkey: RKEY });
+  const createdOn = record?.value.createdOn;
+  return typeof createdOn === "string" && createdOn ? createdOn : undefined;
 }
 
 export function spaceHasFiles(client: AtpClient, space: SpaceRef): Promise<boolean> {
@@ -59,7 +71,12 @@ function nameAad(space: SpaceRef): Uint8Array<ArrayBuffer> {
 }
 
 function toRecord(meta: VaultMeta): Record<string, unknown> {
-  const common = { $type: VAULT_META_COLLECTION, codec: meta.codec, wraps: meta.wraps };
+  const common = {
+    $type: VAULT_META_COLLECTION,
+    codec: meta.codec,
+    wraps: meta.wraps,
+    ...(meta.createdOn && { createdOn: meta.createdOn }),
+  };
   return meta.codec === "plain"
     ? { ...common, name: meta.name }
     : {
@@ -71,18 +88,25 @@ function toRecord(meta: VaultMeta): Record<string, unknown> {
 
 function parseVaultMeta(value: Record<string, unknown>): VaultMeta {
   const wraps = Array.isArray(value.wraps) ? value.wraps.filter(isWrap) : [];
+  const createdOn =
+    typeof value.createdOn === "string" && value.createdOn ? { createdOn: value.createdOn } : {};
   if (value.codec === "plain") {
-    return { codec: "plain", name: typeof value.name === "string" ? value.name : "", wraps };
+    const name = typeof value.name === "string" ? value.name : "";
+    return { codec: "plain", name, wraps, ...createdOn };
   }
   if (value.codec === "encrypting") {
     const sealed = (value.sealedName as { $bytes?: unknown } | undefined)?.$bytes;
-    if (typeof sealed !== "string") throw new Error("Malformed vault record: no name");
+    if (typeof sealed !== "string") throw new Error("This vault's details are damaged.");
     const changing = value.changingFrom === "plain" ? { changingFrom: "plain" as const } : {};
-    return { codec: "encrypting", sealedName: fromBase64(sealed), wraps, ...changing };
+    return {
+      codec: "encrypting",
+      sealedName: fromBase64(sealed),
+      wraps,
+      ...changing,
+      ...createdOn,
+    };
   }
-  throw new Error(
-    "This vault uses a format this version of PDS Sync can't read. Update the plugin.",
-  );
+  throw new Error("This vault uses a newer format, so update PDS Sync to read it.");
 }
 
 function isWrap(w: unknown): w is KeyWrap {
