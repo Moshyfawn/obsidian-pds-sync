@@ -22,7 +22,7 @@ export function conflictCopyPath(
   taken: Set<string>,
 ): string {
   const [stem, ext] = splitExtension(path);
-  const label = `${stem} (conflict ${device.replace(/[\\/:*?"<>|]/g, "-")} ${localDay(date)})`;
+  const label = `${stem} (conflict ${device.replaceAll(/[\\/:*?"<>|]/g, "-")} ${localDay(date)})`;
   return availablePath(`${label}${ext}`, taken);
 }
 

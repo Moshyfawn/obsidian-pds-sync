@@ -146,7 +146,7 @@ async function syncOnce(
     reason === "rescan" ||
     entries.some((e) => e.excluded && e.path !== null && localPaths.has(e.path));
   const cursor = await ports.index.cursor();
-  const age = cursor && startedAt - cursor.listedAt;
+  const age = cursor ? startedAt - cursor.listedAt : null;
   const list = full || age === null || age < 0 || age >= FULL_LISTING_INTERVAL;
   const { rev, changes, listed, blind } = await remoteChanges(
     ports.remote,

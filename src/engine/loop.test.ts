@@ -9,7 +9,7 @@ import { simulatedDevice } from "./simulation";
 
 const text = (s: string) => new TextEncoder().encode(s);
 const plain = (b: Uint8Array) => new TextDecoder().decode(b);
-const HOUR = 3600_000;
+const HOUR = 3_600_000;
 const KiB = 1024;
 const bytes = (size: number) => new Uint8Array(size).fill(7);
 

@@ -74,7 +74,7 @@ const golden = {
   recoveryCode: "4G43-ZGWY-41QB-99EE-6PZS-VEBM-3BJQ-23YY",
   passphraseWrap: {
     kind: "passphrase",
-    params: { salt: "SKkUqp/jT6kCo9MreHyk+g==", memoryKiB: 65536, iterations: 3, parallelism: 1 },
+    params: { salt: "SKkUqp/jT6kCo9MreHyk+g==", memoryKiB: 65_536, iterations: 3, parallelism: 1 },
     wrapped: "AZ2sFn42aCD6A2XcT0XuNSNvYszbYxvYTUQdr328T+H0llY6vQx7kyabd6tPvH+U7U9Gt9+BK2Ik2N5rqQ==",
   },
   recoveryWrap: {
@@ -89,7 +89,7 @@ const golden = {
     "AT9mhzQrv1UV1ZgK+uipbBROnLZdKEXzRkg5ADpuU683yQJciyq48DcY+rnpTq5ch2dPl0E0zs80Zz/j3q0qI7gTQ2fufsRuS1STQALUtdw+qg9he7VqmNlrFEl2fzMqjhf7HwXz2RPmVRxrCi8sX8ZJiQIWV/XM+ub3Oz29ebi6iEwpOPlhTV8oIEnssoas6O2m9Ejw99XSFelv1PqU1owgR0MyUgIZo7jcAR+VgfUMhq4Hn4SOj0hIN0N/N5VhLQWbkEP+9nX1R6270Z3VeUTdezXYthiJTmKvSZWwC6c3gCXFvGwWOZ9zNlT2wkiuMt51kdokED5ixzzVkg0Uk41RDCRGpiC4fFPv7wMUjUXqlk3cxjsu7e1CHb57",
 };
 
-const bytes = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+const bytes = (b64: string) => Uint8Array.from(atob(b64), (c) => c.codePointAt(0) ?? 0);
 
 test("golden 2.0 bytes still open: wraps through the passphrase or recovery key, a record, a blob and a tombstone", async () => {
   const wraps = [golden.recoveryWrap, atmobin, golden.passphraseWrap];

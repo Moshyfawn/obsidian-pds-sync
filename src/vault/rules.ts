@@ -43,7 +43,11 @@ function compile(pattern: string): RegExp | null {
     const body = glob
       .split(/(\*\*|\*)/)
       .map((part) =>
-        part === "**" ? ".*" : part === "*" ? "[^/]*" : part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"),
+        part === "**"
+          ? ".*"
+          : part === "*"
+            ? "[^/]*"
+            : part.replaceAll(/[.+?^${}()|[\]\\]/g, String.raw`\$&`),
       )
       .join("");
     const anywhere = !glob.includes("/") && glob.includes("*") ? "(?:.*/)?" : "";
@@ -54,5 +58,5 @@ function compile(pattern: string): RegExp | null {
 }
 
 function trimSlashes(path: string): string {
-  return path.replace(/^\/+|\/+$/g, "");
+  return path.replaceAll(/^\/+|\/+$/g, "");
 }

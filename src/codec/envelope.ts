@@ -17,7 +17,12 @@ interface TombstoneHeader {
   ancestors?: string[];
 }
 
-const KINDS: readonly FileKind[] = ["markdown", "canvas", "base", "attachment"];
+const KINDS: ReadonlySet<FileKind> = new Set<FileKind>([
+  "markdown",
+  "canvas",
+  "base",
+  "attachment",
+]);
 const NEWLINE = 0x0a;
 const MAX_ANCESTORS = 64;
 export const ENVELOPE_START = 0x7b;
@@ -56,7 +61,7 @@ export function openEnvelope(bytes: Uint8Array): RecordState {
   }
   if (
     typeof header.path !== "string" ||
-    !KINDS.includes(header.kind as FileKind) ||
+    !KINDS.has(header.kind as FileKind) ||
     (header.parent !== null && typeof header.parent !== "string")
   ) {
     throw new Error("Malformed envelope header");

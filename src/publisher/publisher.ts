@@ -263,7 +263,7 @@ async function reconcileOnce(
       path: meta.path,
       publishedAt: meta.publishedAt ?? entry?.publishedAt ?? doc?.publishedAt ?? now(),
       ...(meta.description ? { description: meta.description } : {}),
-      ...(meta.tags.length ? { tags: meta.tags } : {}),
+      ...(meta.tags.length > 0 ? { tags: meta.tags } : {}),
       ...(cover ? { coverImage: cover.ref } : {}),
       content: rendered.content,
       textContent: rendered.textContent,
@@ -417,10 +417,10 @@ function date(value: unknown): string | null {
 function slugify(name: string): string {
   const slug = name
     .normalize("NFKD")
-    .replace(/\p{M}+/gu, "")
+    .replaceAll(/\p{M}+/gu, "")
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, "-")
-    .replace(/^-+|-+$/g, "");
+    .replaceAll(/[^\p{L}\p{N}]+/gu, "-")
+    .replaceAll(/^-+|-+$/g, "");
   return slug || "untitled";
 }
 
@@ -438,7 +438,7 @@ function linkResolver(paths: string[]): (linkpath: string, from: string) => stri
   const exact = new Map(paths.map((p) => [p.toLowerCase(), p]));
   return (linkpath, from) => {
     const folder = from.includes("/") ? from.slice(0, from.lastIndexOf("/")) : "";
-    let path = linkpath.replace(/\\/g, "/");
+    let path = linkpath.replaceAll("\\", "/");
     if (path.startsWith("./") || path.startsWith("../")) path = join(folder, path);
     path = path.replace(/^\/+/, "");
     for (const name of [`${path}.md`, path]) {

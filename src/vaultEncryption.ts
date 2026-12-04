@@ -129,7 +129,7 @@ export class VaultEncryption implements EncryptionHost {
         name !== null
           ? "PDS Sync: encryption was turned on for this vault on another device."
           : "PDS Sync: this vault's encryption changed on another device. Unlock it in PDS Sync settings to keep syncing.",
-        10000,
+        10_000,
       );
     });
   }

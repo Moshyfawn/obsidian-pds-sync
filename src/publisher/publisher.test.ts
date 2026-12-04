@@ -83,7 +83,7 @@ const inline: fc.Arbitrary<Piece> = fc.oneof(
   fc.tuple(target, fc.boolean()).map(
     ([path, angle]) =>
       (n: Note) =>
-        `[${n.pub()}](${angle ? `<${path}>` : path.replace(/ /g, "%20")})`,
+        `[${n.pub()}](${angle ? `<${path}>` : path.replaceAll(" ", "%20")})`,
   ),
   fc.constant((n: Note) => `[${n.pub()}](${n.external()})`),
   fc.constant((n: Note) => `<${n.external()}>`),
@@ -194,7 +194,7 @@ const block: fc.Arbitrary<Piece> = fc.oneof(
   }),
   fc.tuple(target, fc.boolean()).map(([path, used]) => (n: Note) => {
     const label = n.quiet();
-    return `${used ? `See [${n.pub()}][${label}].\n\n` : ""}[${label}]: ${path.replace(/ /g, "%20")}`;
+    return `${used ? `See [${n.pub()}][${label}].\n\n` : ""}[${label}]: ${path.replaceAll(" ", "%20")}`;
   }),
 );
 
@@ -372,7 +372,7 @@ describe.each(renderers)("publication images (%s)", (name, renderer) => {
 
 test("a note over the record limit is never cut: markpub moves it to a textBlob, Leaflet skips it", async () => {
   const body = Array.from(
-    { length: 6_000 },
+    { length: 6000 },
     (_, i) => `Paragraph ${i} ${"lorem ipsum ".repeat(10)}`,
   ).join("\n\n");
   const vault = new MemoryVault();

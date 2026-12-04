@@ -79,7 +79,7 @@ const BLOCK_ID = /(^|[ \t])\^[A-Za-z0-9-]+[ \t]*$/;
 export function stripPrivate(body: string): Block[] {
   const blocks: Block[] = [];
   const push = (kind: Block["kind"], line: string) => {
-    const last = blocks[blocks.length - 1];
+    const last = blocks.at(-1);
     if (last?.kind === kind) last.text += line;
     else blocks.push({ kind, text: line });
   };
@@ -91,7 +91,7 @@ export function stripPrivate(body: string): Block[] {
       const close = FENCE.exec(line);
       if (
         close &&
-        close[1][0] === fence[0] &&
+        close[1].startsWith(fence[0]) &&
         close[1].length >= fence.length &&
         line.trim().endsWith(close[1])
       )
@@ -99,7 +99,10 @@ export function stripPrivate(body: string): Block[] {
       continue;
     }
     const open = comment ? null : FENCE.exec(line);
-    if (open && !(open[1][0] === "`" && line.slice(open.index + open[0].length).includes("`"))) {
+    if (
+      open &&
+      !(open[1].startsWith("`") && line.slice(open.index + open[0].length).includes("`"))
+    ) {
       fence = open[1];
       push("code", line);
       continue;
@@ -142,7 +145,7 @@ export function parseWikilink(embed: boolean, inner: string): Wikilink {
 export function linkText(link: Wikilink): string {
   if (link.alias) return link.alias;
   const name = link.linkpath.split("/").pop()?.replace(/\.md$/i, "") ?? "";
-  const heading = link.subpath.startsWith("^") ? "" : link.subpath.replace(/#/g, " > ");
+  const heading = link.subpath.startsWith("^") ? "" : link.subpath.replaceAll("#", " > ");
   if (!name) return heading;
   return heading ? `${name} > ${heading}` : name;
 }
@@ -152,7 +155,7 @@ export function imageAlt(alias: string | null): string {
 }
 
 export function isInternalUrl(url: string): boolean {
-  const bare = url.replace(/^<|>$/g, "");
+  const bare = url.replaceAll(/^<|>$/g, "");
   return (
     bare !== "" &&
     !bare.startsWith("#") &&
@@ -162,7 +165,7 @@ export function isInternalUrl(url: string): boolean {
 }
 
 export function internalLinkpath(url: string): string {
-  const bare = url.replace(/^<|>$/g, "").split("#")[0];
+  const bare = url.replaceAll(/^<|>$/g, "").split("#")[0];
   try {
     return decodeURI(bare);
   } catch {
@@ -172,16 +175,16 @@ export function internalLinkpath(url: string): string {
 
 export function plainText(markdown: string): string {
   return markdown
-    .replace(/^[ \t]*(?:>[ \t]?)*[ \t]*(`{3,}|~{3,}).*$/gm, "")
-    .replace(/`([^`\n]+)`/g, "$1")
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/<[^>\n]+>/g, "")
-    .replace(/^[ \t]*#{1,6}[ \t]+/gm, "")
-    .replace(/^[ \t]*(?:>[ \t]?)+/gm, "")
-    .replace(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/gm, "")
-    .replace(/(\*\*|__|~~|\*|_)(?=\S)([^\n]*?\S)\1/g, "$2")
-    .replace(/\\([\\`*_{}[\]()#+\-.!|~>])/g, "$1")
-    .replace(/\n{3,}/g, "\n\n")
+    .replaceAll(/^[ \t]*(?:>[ \t]?)*[ \t]*(`{3,}|~{3,}).*$/gm, "")
+    .replaceAll(/`([^`\n]+)`/g, "$1")
+    .replaceAll(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replaceAll(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replaceAll(/<[^>\n]+>/g, "")
+    .replaceAll(/^[ \t]*#{1,6}[ \t]+/gm, "")
+    .replaceAll(/^[ \t]*(?:>[ \t]?)+/gm, "")
+    .replaceAll(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/gm, "")
+    .replaceAll(/(\*\*|__|~~|\*|_)(?=\S)([^\n]*?\S)\1/g, "$2")
+    .replaceAll(/\\([\\`*_{}[\]()#+\-.!|~>])/g, "$1")
+    .replaceAll(/\n{3,}/g, "\n\n")
     .trim();
 }

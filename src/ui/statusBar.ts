@@ -76,7 +76,7 @@ export class SyncStatusBar {
     const parts = [
       state === "syncing" ? progress : state === "held" ? `PDS Sync: ${this.headline()}` : "",
       this.rateLimited() ? `rate limited until ${this.resumeTime()}` : "",
-      conflicts.length ? `${count(conflicts.length)} conflicts` : "",
+      conflicts.length > 0 ? `${count(conflicts.length)} conflicts` : "",
     ];
     this.el.empty();
     setIcon(this.el.createSpan(), ICONS[state]);
@@ -162,7 +162,7 @@ export class SyncStatusBar {
           .onClick(() => this.actions.syncNow()),
       );
     }
-    if (conflicts.length) menu.addSeparator();
+    if (conflicts.length > 0) menu.addSeparator();
     for (const path of conflicts) {
       menu.addItem((item) =>
         item
@@ -171,13 +171,13 @@ export class SyncStatusBar {
           .onClick(() => this.actions.open(path)),
       );
     }
-    if (tooLarge.length) menu.addSeparator();
+    if (tooLarge.length > 0) menu.addSeparator();
     for (const path of tooLarge) {
       menu.addItem((item) =>
         item.setTitle(`${path} (not synced: too large)`).setIcon("ban").setDisabled(true),
       );
     }
-    if (unreadable.length) menu.addSeparator();
+    if (unreadable.length > 0) menu.addSeparator();
     for (const { rkey, path } of unreadable) {
       const title = path
         ? `${path} (not synced: its record couldn't be read)`

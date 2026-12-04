@@ -27,9 +27,13 @@ export class Database {
     const db = await this.open();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(stores, mode);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error("IndexedDB transaction failed"));
-      tx.onabort = () => reject(tx.error ?? new Error("IndexedDB transaction aborted"));
+      tx.addEventListener("complete", () => resolve());
+      tx.addEventListener("error", () =>
+        reject(tx.error ?? new Error("IndexedDB transaction failed")),
+      );
+      tx.addEventListener("abort", () =>
+        reject(tx.error ?? new Error("IndexedDB transaction aborted")),
+      );
       run(tx);
     });
   }
@@ -43,9 +47,11 @@ export class Database {
     if (this.db) return this.db;
     this.db = new Promise<IDBDatabase>((resolve, reject) => {
       const req = indexedDB.open(this.name, this.version);
-      req.onupgradeneeded = () => this.upgrade(req.result);
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error ?? new Error("Couldn't open IndexedDB"));
+      req.addEventListener("upgradeneeded", () => this.upgrade(req.result));
+      req.addEventListener("success", () => resolve(req.result));
+      req.addEventListener("error", () =>
+        reject(req.error ?? new Error("Couldn't open IndexedDB")),
+      );
     });
     this.db.catch(() => {
       this.db = null;

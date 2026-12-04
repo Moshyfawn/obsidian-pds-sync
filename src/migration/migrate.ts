@@ -315,7 +315,7 @@ function stripping(note: LocalNote, ctx: Context): FrontmatterEdit | null {
       if (FLAG_PRIVATE in fm) edit.renames![FLAG_PRIVATE] = SYNC_PROPERTY;
     }
   }
-  return edit.remove.length || Object.keys(edit.set).length ? edit : null;
+  return edit.remove.length > 0 || Object.keys(edit.set).length > 0 ? edit : null;
 }
 
 async function push(ctx: Context): Promise<void> {
@@ -377,7 +377,7 @@ async function changedLocally(note: LocalNote): Promise<boolean> {
 }
 
 function writtenFrontmatter(note: LegacyNote): Record<string, unknown> {
-  const fm: Record<string, unknown> = { ...(note.frontmatter ?? {}) };
+  const fm: Record<string, unknown> = { ...note.frontmatter };
   for (const key of INDEX_KEYS) delete fm[key];
   if (fm.title === undefined) fm.title = note.title;
   fm[FLAG_PRIVATE] = true;
@@ -438,5 +438,5 @@ export function writeText(vault: Vault, path: string, text: string): Promise<voi
 }
 
 function trimSlashes(path: string): string {
-  return path.replace(/^\/+|\/+$/g, "");
+  return path.replaceAll(/^\/+|\/+$/g, "");
 }

@@ -18,7 +18,7 @@ interface PassphraseParams {
 const VAULT_KEY_BYTES = 32;
 const SALT_BYTES = 16;
 const RECOVERY_SECRET_BYTES = 20;
-const ARGON2 = { memoryKiB: 65536, iterations: 3, parallelism: 1 };
+const ARGON2 = { memoryKiB: 65_536, iterations: 3, parallelism: 1 };
 const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 export async function createVaultKey(passphrase: string) {
@@ -156,9 +156,9 @@ function formatRecoveryCode(secret: Uint8Array): string {
 function parseRecoveryCode(code: string): Uint8Array {
   const symbols = code
     .toUpperCase()
-    .replace(/[^0-9A-Z]/g, "")
-    .replace(/O/g, "0")
-    .replace(/[IL]/g, "1");
+    .replaceAll(/[^0-9A-Z]/g, "")
+    .replaceAll("O", "0")
+    .replaceAll(/[IL]/g, "1");
   if (symbols.length !== (RECOVERY_SECRET_BYTES * 8) / 5) throw new Error("Wrong recovery key");
   const out = new Uint8Array(RECOVERY_SECRET_BYTES);
   let bits = 0;

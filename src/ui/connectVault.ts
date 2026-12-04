@@ -109,7 +109,9 @@ export class ConnectVaultModal extends StepModal {
     new Setting(el)
       .setName("Create a new vault")
       .setDesc(
-        entries.length ? "Start an empty vault space for this vault." : "You have no vaults yet.",
+        entries.length > 0
+          ? "Start an empty vault space for this vault."
+          : "You have no vaults yet.",
       )
       .addButton((b) =>
         b

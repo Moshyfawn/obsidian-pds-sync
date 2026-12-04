@@ -45,7 +45,7 @@ export class MarkpubRenderer implements Renderer {
     const content = (text: Record<string, unknown>) => ({
       $type: "at.markpub.markdown",
       flavor: "gfm",
-      text: { $type: "at.markpub.text", ...text, ...(facets.length ? { facets } : {}) },
+      text: { $type: "at.markpub.text", ...text, ...(facets.length > 0 ? { facets } : {}) },
     });
     const rendered = { content: content({ markdown }), textContent: plainText(markdown) };
     if (ctx.fits(rendered)) return rendered;
@@ -92,12 +92,12 @@ function previewOf(markdown: string): string {
 async function prose(text: string, scope: Scope): Promise<string> {
   const { ctx } = scope;
   const lines = text
-    .replace(
+    .replaceAll(
       CALLOUT,
       (_m, quote: string, type: string, title: string) =>
         `${quote}**${title.trim() || capitalize(type)}**`,
     )
-    .replace(REFERENCE, (line, label: string, url: string, rest: string) => {
+    .replaceAll(REFERENCE, (line, label: string, url: string, rest: string) => {
       if (!isInternalUrl(url)) return line;
       const target = ctx.linkTo(internalLinkpath(url));
       return target ? `${label}<${target}>${rest}` : "";
@@ -109,7 +109,7 @@ async function prose(text: string, scope: Scope): Promise<string> {
     out += (await inline(lines.slice(last, start), scope)) + code[0].slice(code[1].length);
     last = code.index + code[0].length;
   }
-  return (out + (await inline(lines.slice(last), scope))).replace(/\n{3,}/g, "\n\n");
+  return (out + (await inline(lines.slice(last), scope))).replaceAll(/\n{3,}/g, "\n\n");
 }
 
 async function inline(text: string, scope: Scope): Promise<string> {
@@ -129,12 +129,12 @@ async function inline(text: string, scope: Scope): Promise<string> {
     return alt || linkpath.split("/").pop() || "";
   });
   return withImages
-    .replace(LINK, (link, label: string, url: string) => {
+    .replaceAll(LINK, (link, label: string, url: string) => {
       if (!isInternalUrl(url)) return link;
       const target = ctx.linkTo(internalLinkpath(url));
       return target ? `[${label}](<${target}>)` : label;
     })
-    .replace(HIGHLIGHT, "$1");
+    .replaceAll(HIGHLIGHT, "$1");
 }
 
 async function image(linkpath: string, alt: string, scope: Scope): Promise<string> {
@@ -146,7 +146,7 @@ async function image(linkpath: string, alt: string, scope: Scope): Promise<strin
 }
 
 function escape(text: string): string {
-  return text.replace(/[[\]]/g, "\\$&");
+  return text.replaceAll(/[[\]]/g, String.raw`\$&`);
 }
 
 function capitalize(word: string): string {

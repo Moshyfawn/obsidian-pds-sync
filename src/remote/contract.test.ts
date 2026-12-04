@@ -126,7 +126,7 @@ async function xrpc<T>(path: string, body: unknown, token?: string): Promise<T> 
 remoteContract(
   "space on a PDS",
   async () => {
-    const name = `ct${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+    const name = `ct${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
     const { did, accessJwt } = await xrpc<{ did: string; accessJwt: string }>(
       "com.atproto.server.createAccount",
       {

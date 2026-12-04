@@ -146,7 +146,7 @@ export class LegacyUpgrade extends Component {
         (b) => b.addEventListener("click", () => this.openWizard()),
       );
     });
-    new Notice(body, 15000);
+    new Notice(body, 15_000);
   }
 
   openWizard(): void {
@@ -202,7 +202,7 @@ export class LegacyUpgrade extends Component {
     if (helper && settings.publicationUri) {
       new Notice(
         "PDS Sync: the publication helper is gone, and nothing was deleted on your PDS. Edit your publication's name, icon and theme in Leaflet, pckt or Sequoia.",
-        15000,
+        15_000,
       );
     }
   }
@@ -406,9 +406,9 @@ export class LegacyUpgrade extends Component {
 
   private async finishWithNotice(): Promise<void> {
     try {
-      new Notice(`PDS Sync: ${describeFinish(await this.finish())}`, 15000);
+      new Notice(`PDS Sync: ${describeFinish(await this.finish())}`, 15_000);
     } catch (err) {
-      new Notice(`PDS Sync: finishing the migration failed - ${errorMessage(err)}`, 10000);
+      new Notice(`PDS Sync: finishing the migration failed - ${errorMessage(err)}`, 10_000);
     }
   }
 
@@ -457,10 +457,9 @@ export class LegacyUpgrade extends Component {
         items: [
           {
             name: "Devices still on 1.1.x",
-            desc:
-              `Edits from devices still on 1.1.x are copied into your vault space until your old records are deleted: after ${QUIET_DAYS} days without 1.1.x edits` +
-              (since ? ` (quiet since ${since})` : "") +
-              ", or now with Finish migration. Each record is deleted only once its note is checked in your vault space.",
+            desc: `Edits from devices still on 1.1.x are copied into your vault space until your old records are deleted: after ${QUIET_DAYS} days without 1.1.x edits${
+              since ? ` (quiet since ${since})` : ""
+            }, or now with Finish migration. Each record is deleted only once its note is checked in your vault space.`,
             render: (setting) => {
               setting.addButton((b) =>
                 b.setButtonText("Finish migration…").onClick(() => this.openFinish()),

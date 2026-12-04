@@ -6,7 +6,7 @@ export interface ImageSize {
 export function imageSize(bytes: Uint8Array): ImageSize | null {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const ascii = (at: number, length: number) =>
-    String.fromCharCode(...bytes.subarray(at, at + length));
+    String.fromCodePoint(...bytes.subarray(at, at + length));
   const size = (width: number, height: number) =>
     width > 0 && height > 0 ? { width, height } : null;
   try {
@@ -57,7 +57,7 @@ function jpeg(view: DataView): ImageSize | null {
 
 function ispe(bytes: Uint8Array, view: DataView): ImageSize | null {
   let best: ImageSize | null = null;
-  for (let at = 0; at + 20 <= Math.min(bytes.length, 65536); at++) {
+  for (let at = 0; at + 20 <= Math.min(bytes.length, 65_536); at++) {
     if (
       bytes[at] !== 0x69 ||
       bytes[at + 1] !== 0x73 ||

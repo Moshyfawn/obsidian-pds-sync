@@ -206,7 +206,7 @@ export default class PdsSyncPlugin extends Plugin {
 
   async loadSettings(): Promise<void> {
     const data = (await this.loadData()) as Partial<PdsSyncSettings> | null;
-    this.settings = { ...structuredClone(DEFAULT_SETTINGS), ...(data ?? {}) };
+    this.settings = { ...structuredClone(DEFAULT_SETTINGS), ...data };
   }
 
   async saveSettings(): Promise<void> {
@@ -418,7 +418,7 @@ export default class PdsSyncPlugin extends Plugin {
         await this.disconnectVault();
         new Notice(
           `PDS Sync: signed in as ${did}, but this vault was synced under ${previous}. Connect a vault for this account in settings.`,
-          10000,
+          10_000,
         );
       } else {
         new Notice(`PDS Sync: connected as ${this.client.handle ?? did}`);
@@ -505,7 +505,7 @@ export default class PdsSyncPlugin extends Plugin {
   private syncFailed(err: unknown, quiet: boolean): SyncOutcome {
     if (err instanceof SessionExpiredError) return "paused";
     if (err instanceof SpacesUnsupportedError) {
-      if (!quiet) new Notice(`PDS Sync: ${err.message}`, 10000);
+      if (!quiet) new Notice(`PDS Sync: ${err.message}`, 10_000);
       return "paused";
     }
     console.error("[pds-sync] sync failed:", err);
@@ -539,7 +539,7 @@ export default class PdsSyncPlugin extends Plugin {
     this.encryption.synced(status.otherMode);
     const tooLarge = status.tooLarge.join("\n");
     if (tooLarge && tooLarge !== this.reportedTooLarge) {
-      new Notice(`PDS Sync: not synced, too large:\n${tooLarge}`, 10000);
+      new Notice(`PDS Sync: not synced, too large:\n${tooLarge}`, 10_000);
     }
     this.reportedTooLarge = tooLarge;
   }

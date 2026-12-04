@@ -78,7 +78,7 @@ export class LeafletRenderer implements Renderer {
         .filter((line) => {
           const ref = REFERENCE.exec(line.replace(/\r?\n$/, ""));
           if (ref && !refs.has(normalizeLabel(ref[1])))
-            refs.set(normalizeLabel(ref[1]), ref[2].replace(/^<|>$/g, ""));
+            refs.set(normalizeLabel(ref[1]), ref[2].replaceAll(/^<|>$/g, ""));
           return !ref;
         })
         .join("");
@@ -160,7 +160,7 @@ function codeBlocks(text: string): Block[] {
     const close = FENCE.exec(body);
     if (
       close &&
-      close[2][0] === open.fence[0] &&
+      close[2].startsWith(open.fence[0]) &&
       close[2].length >= open.fence.length &&
       !close[3].trim()
     )
@@ -196,7 +196,7 @@ function proseBlocks(
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
-    const setext = paragraph.length ? SETEXT.exec(line) : null;
+    const setext = paragraph.length > 0 ? SETEXT.exec(line) : null;
     if (!line.trim()) {
       flush();
       i++;
@@ -204,7 +204,7 @@ function proseBlocks(
       const title = paragraph.map((l) => l.trim()).join("\n");
       paragraph = [];
       pushText(blocks, "pub.leaflet.blocks.header", inline(title), {
-        level: setext[1][0] === "=" ? 1 : 2,
+        level: setext[1].startsWith("=") ? 1 : 2,
       });
       i++;
     } else if (HEADING.test(line)) {
@@ -222,7 +222,7 @@ function proseBlocks(
       while (i < lines.length && QUOTE.test(lines[i]))
         quoted.push(lines[i++].replace(/^ {0,3}>[ \t]?/, ""));
       blocks.push(...quoteBlocks(quoted, inline));
-    } else if (ITEM.test(line) && !(paragraph.length && !startsList(line))) {
+    } else if (ITEM.test(line) && !(paragraph.length > 0 && !startsList(line))) {
       flush();
       const items: string[] = [];
       while (i < lines.length && continuesList(lines, i, items.length > 0)) items.push(lines[i++]);
@@ -305,7 +305,7 @@ function cells(row: string): string[] {
     .trim()
     .replace(/^\|/, "")
     .replace(/(^|[^\\])\|$/, "$1");
-  return splitUnescapedPipes(inner).map((cell) => cell.trim().replace(/\\\|/g, "|"));
+  return splitUnescapedPipes(inner).map((cell) => cell.trim().replaceAll(String.raw`\|`, "|"));
 }
 
 function splitUnescapedPipes(row: string): string[] {
@@ -347,7 +347,7 @@ function listBlocks(lines: string[], inline: (text: string) => RichText): Block[
   for (const line of lines) {
     const item = ITEM.exec(line);
     if (!item) {
-      if (line.trim()) stack[stack.length - 1]?.lines.push(line.trim());
+      if (line.trim()) stack.at(-1)?.lines.push(line.trim());
       continue;
     }
     const indent = width(item[1]);
@@ -359,8 +359,8 @@ function listBlocks(lines: string[], inline: (text: string) => RichText): Block[
       lines: [item[5]?.trim() ?? ""],
       children: [],
     };
-    while (stack.length && stack[stack.length - 1].indent >= indent) stack.pop();
-    (stack.length ? stack[stack.length - 1].children : roots).push(node);
+    while ((stack.at(-1)?.indent ?? -1) >= indent) stack.pop();
+    (stack.at(-1)?.children ?? roots).push(node);
     stack.push(node);
   }
   const blocks: Block[] = [];
@@ -375,7 +375,7 @@ function width(indent: string): number {
 function runs(items: ListItem[]): ListItem[][] {
   const out: ListItem[][] = [];
   for (const item of items) {
-    const last = out[out.length - 1];
+    const last = out.at(-1);
     if (last && last[0].ordered === item.ordered) last.push(item);
     else out.push([item]);
   }
@@ -420,7 +420,7 @@ function pushText(
 }
 
 function richFields(rich: RichText): Record<string, unknown> {
-  return { plaintext: rich.plaintext, ...(rich.facets.length ? { facets: rich.facets } : {}) };
+  return { plaintext: rich.plaintext, ...(rich.facets.length > 0 ? { facets: rich.facets } : {}) };
 }
 
 function blockText(block: Block): string {
@@ -466,7 +466,7 @@ class Inline {
   }
 
   target(url: string): string | null {
-    const bare = url.replace(/^<|>$/g, "");
+    const bare = url.replaceAll(/^<|>$/g, "");
     if (!isInternalUrl(bare)) return EXTERNAL.test(bare) ? bare : null;
     return this.ctx.linkTo(internalLinkpath(bare));
   }
@@ -489,7 +489,7 @@ function facets(spans: Span[], limit: number): Facet[] {
     const features = spans
       .filter((s) => s.start <= byteStart && s.end >= byteEnd)
       .map((s) => s.feature);
-    if (byteEnd > byteStart && features.length)
+    if (byteEnd > byteStart && features.length > 0)
       out.push({ index: { byteStart, byteEnd }, features });
   }
   return out;
@@ -519,7 +519,7 @@ function parse(src: string, out: Inline, linking: boolean): void {
         continue;
       }
       emit();
-      let code = src.slice(i + run.length, close).replace(/\n/g, " ");
+      let code = src.slice(i + run.length, close).replaceAll("\n", " ");
       if (/^ .*[^ ].* $/.test(code)) code = code.slice(1, -1);
       const start = out.bytes;
       out.add(code);
@@ -545,7 +545,7 @@ function parse(src: string, out: Inline, linking: boolean): void {
     if (inlineLink) {
       emit();
       const url = out.target(inlineLink.url);
-      const bare = inlineLink.url.replace(/^<|>$/g, "");
+      const bare = inlineLink.url.replaceAll(/^<|>$/g, "");
       if (ch === "!" && isInternalUrl(bare)) {
         const linkpath = internalLinkpath(bare);
         if (imageType(linkpath)) out.image(linkpath, imageAlt(inlineLink.label));
@@ -605,7 +605,7 @@ function parse(src: string, out: Inline, linking: boolean): void {
 function opens(src: string, i: number, token: string): boolean {
   const next = src[i + token.length];
   if (next === undefined || /\s/.test(next)) return false;
-  return token[0] !== "_" || !/[\p{L}\p{N}]/u.test(src[i - 1] ?? "");
+  return !token.startsWith("_") || !/[\p{L}\p{N}]/u.test(src[i - 1] ?? "");
 }
 
 function findCloser(src: string, from: number, token: string): number {
@@ -624,7 +624,8 @@ function findCloser(src: string, from: number, token: string): number {
     if (src.startsWith(token, i) && !/\s/.test(src[i - 1]) && i > from) {
       let end = i;
       while (src[end + token.length] === token[0]) end++;
-      if (token[0] !== "_" || !/[\p{L}\p{N}]/u.test(src[end + token.length] ?? "")) return end;
+      if (!token.startsWith("_") || !/[\p{L}\p{N}]/u.test(src[end + token.length] ?? ""))
+        return end;
       i = end + token.length;
       continue;
     }
@@ -664,18 +665,18 @@ function parseLink(
   const inline = /^\((<[^>\n]*>|[^)\s]*)(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?[ \t]*\)/.exec(after);
   if (inline) return { label, url: inline[1], end: close + 1 + inline[0].length };
   const full = /^\[([^\]\n]*)\]/.exec(after);
-  const key = normalizeLabel(full && full[1] ? full[1] : label);
+  const key = normalizeLabel(full?.[1] || label);
   const url = refs.get(key);
   if (url === undefined) return null;
   return { label, url, end: close + 1 + (full ? full[0].length : 0) };
 }
 
 function normalizeLabel(label: string): string {
-  return label.trim().replace(/\s+/g, " ").toLowerCase();
+  return label.trim().replaceAll(/\s+/g, " ").toLowerCase();
 }
 
 function escapeMarkdown(text: string): string {
-  return text.replace(/[\\`*_[\]<>~=$]/g, "\\$&");
+  return text.replaceAll(/[\\`*_[\]<>~=$]/g, String.raw`\$&`);
 }
 
 function capitalize(word: string): string {

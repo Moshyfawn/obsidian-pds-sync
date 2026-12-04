@@ -112,11 +112,11 @@ const DOH_URL = "https://cloudflare-dns.com/dns-query";
 export class AtpClient {
   private agent: OAuthUserAgent | null = null;
   private rpc: Raw | null = null;
-  private _did: string | null = null;
-  private _handle: string | null = null;
-  private _state: SessionState = "signedOut";
+  #did: string | null = null;
+  #handle: string | null = null;
+  #state: SessionState = "signedOut";
   private listeners = new Set<(state: SessionState) => void>();
-  private _rateLimitedUntil: Date | null = null;
+  #rateLimitedUntil: Date | null = null;
   private rateLimitListeners = new Set<(until: Date | null) => void>();
 
   constructor(storageName: string | null) {
@@ -143,19 +143,19 @@ export class AtpClient {
   }
 
   get did(): string | null {
-    return this._did;
+    return this.#did;
   }
 
   get handle(): string | null {
-    return this._handle;
+    return this.#handle;
   }
 
   get state(): SessionState {
-    return this._state;
+    return this.#state;
   }
 
   get isLoggedIn(): boolean {
-    return this._state === "signedIn";
+    return this.#state === "signedIn";
   }
 
   get pdsUrl(): string | null {
@@ -172,7 +172,7 @@ export class AtpClient {
   }
 
   get rateLimitedUntil(): Date | null {
-    return this._rateLimitedUntil;
+    return this.#rateLimitedUntil;
   }
 
   onRateLimit(listener: (until: Date | null) => void): () => void {
@@ -186,7 +186,7 @@ export class AtpClient {
       agent = new OAuthUserAgent(await getSession(did as Did, { allowStale: true }));
     } catch (err) {
       if (!(err instanceof TokenRefreshError)) throw err;
-      this._did = did;
+      this.#did = did;
       this.setState("expired");
       return;
     }
@@ -228,11 +228,12 @@ export class AtpClient {
   }
 
   async signOut(): Promise<void> {
-    const { agent, _did: did } = this;
+    const { agent } = this;
+    const did = this.#did;
     this.agent = null;
     this.rpc = null;
-    this._did = null;
-    this._handle = null;
+    this.#did = null;
+    this.#handle = null;
     this.setState("signedOut");
     try {
       if (agent) await agent.signOut();
@@ -440,8 +441,8 @@ export class AtpClient {
         shouldRetry: (res) => res.status === 429 || res.status >= 500,
       }),
     });
-    if (this._did !== did) this._handle = null;
-    this._did = did;
+    if (this.#did !== did) this.#handle = null;
+    this.#did = did;
     this.setState("signedIn");
   }
 
@@ -453,35 +454,35 @@ export class AtpClient {
   }
 
   private setRateLimit(until: Date | null): void {
-    if (until?.getTime() === this._rateLimitedUntil?.getTime()) return;
-    this._rateLimitedUntil = until;
+    if (until?.getTime() === this.#rateLimitedUntil?.getTime()) return;
+    this.#rateLimitedUntil = until;
     for (const listener of this.rateLimitListeners) listener(until);
   }
 
   private setState(state: SessionState): void {
-    if (this._state === state) return;
-    this._state = state;
+    if (this.#state === state) return;
+    this.#state = state;
     for (const listener of this.listeners) listener(state);
   }
 
   private async ensureHandle(): Promise<void> {
-    if (!this.rpc || !this._did) return;
+    if (!this.rpc || !this.#did) return;
     try {
       const res = await this.query<{ handle?: unknown }>("com.atproto.repo.describeRepo", {
-        repo: this._did,
+        repo: this.#did,
       });
-      if (typeof res.handle === "string") this._handle = res.handle;
+      if (typeof res.handle === "string") this.#handle = res.handle;
     } catch (err) {
       console.warn("[pds-sync] couldn't resolve handle:", err);
     }
   }
 
   private ctx(): { rpc: Raw; did: string } {
-    if (this._state === "expired") throw new SessionExpiredError();
-    if (!this.rpc || !this._did) {
+    if (this.#state === "expired") throw new SessionExpiredError();
+    if (!this.rpc || !this.#did) {
       throw new Error("Not connected - sign in from PDS Sync settings.");
     }
-    return { rpc: this.rpc, did: this._did };
+    return { rpc: this.rpc, did: this.#did };
   }
 
   private async query<T>(nsid: string, params: Record<string, unknown>): Promise<T> {

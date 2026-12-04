@@ -12,7 +12,7 @@ export async function deriveLegacyKey(passphrase: string, did: string): Promise<
     salt,
     iterations: 1,
     parallelism: 1,
-    memorySize: 47104,
+    memorySize: 47_104,
     hashLength: 32,
     outputType: "binary",
   });
