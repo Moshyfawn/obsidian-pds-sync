@@ -24,10 +24,10 @@
     "test:contract": "bun test contract"
   },
   "dependencies": {
-    "@atcute/client": "5.1.2",
-    "@atcute/identity-resolver": "2.0.3",
+    "@atcute/client": "6.0.0",
+    "@atcute/identity-resolver": "3.0.0",
     "@atcute/multibase": "1.2.5",
-    "@atcute/oauth-browser-client": "5.1.0",
+    "@atcute/oauth-browser-client": "6.0.0",
     "hash-wasm": "4.13.0",
     "node-diff3": "4.0.0"
   },
