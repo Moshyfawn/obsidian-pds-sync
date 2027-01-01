@@ -25,7 +25,7 @@ services:
       retries: 60
     ports: ["127.0.0.1:${PLC_PORT:-2582}:3000"]
   pds:
-    image: ghcr.io/bluesky-social/pds:0.4.600@sha256:56a265473c54e76aa69902f73a6ec6eb44d90b49a40526a725bcf69ec3e22f93
+    image: ghcr.io/bluesky-social/pds:0.4.7001@sha256:3d8625e1294ccd4642fdc9a1e23eb6f502847e582f9599262761beaac57dbdfa
     env_file: pds.env
     environment:
       PDS_HOSTNAME: localhost
